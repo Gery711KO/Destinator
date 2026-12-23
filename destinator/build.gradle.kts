@@ -37,7 +37,8 @@ afterEvaluate {
 
                 groupId = "com.gery711k"
                 artifactId = "destinator"
-                version = projectConfigs.versionName
+                version = System.getenv("GITHUB_REF_NAME")
+                    ?: projectConfigs.versionName
             }
         }
         repositories {
