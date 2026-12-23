@@ -1,0 +1,46 @@
+name: Update version from tag
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Generate token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+
+      - name: Update config.version.toml
+        run: |
+          sed -i 's|^versionName = ".*"|versionName = "${{ github.ref_name }}"|' gradle/config.version.toml
+
+      - name: Commit and push changes
+        run: |
+          # Find the remote branch pointing to or containing this commit (prioritizing main/master if multiple match)
+          BRANCH=$(git branch -r --contains HEAD | sed 's/origin\///' | grep -v 'HEAD' | head -n 1 | xargs)
+          
+          if [ -z "$BRANCH" ]; then
+            echo "Could not determine target branch for tag ${GITHUB_REF_NAME}"
+            exit 1
+          fi
+          
+          echo "Pushing version bump to branch: $BRANCH"
+          git config user.name "Destinator-App[bot]"
+          git config user.email "372921631+destinator-app[bot]@users.noreply.github.com"
+          git add -A
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Chore: Bump version to ${GITHUB_REF_NAME}" && git push origin HEAD:$BRANCH)
