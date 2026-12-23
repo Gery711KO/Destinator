@@ -1,4 +1,5 @@
 # Destinator 🚀
+[![Release](https://jitpack.io/v/Gery711KO/Destinator.svg)](https://jitpack.io/#Gery711KO/Destinator)
 
 **Destinator** is a modern, type-safe navigation library for Android Jetpack Compose, built on top of Jetpack Navigation 3 (`androidx.navigation3`). 
 
@@ -112,19 +113,18 @@ import com.gery711k.destinator.LocalSharedTransitionScope
 @Single
 @Qualifier(ProfileDestination::class)
 fun profileScreen() = Destinator.navEntryInstaller<ProfileDestination> { key ->
-    // Access the Ambient SharedTransitionScope
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    
-    with(sharedTransitionScope) {
-        Image(
-            painter = painterResource(id = R.drawable.avatar),
-            contentDescription = "Profile Picture",
-            modifier = Modifier.sharedElement(
+    Image(
+        painter = painterResource(id = R.drawable.avatar),
+        contentDescription = "Profile Picture",
+        // Access to the SharedTransitionScope
+        modifier = with(LocalSharedTransitionScope.current) {
+            Modifier.sharedElement(
                 rememberSharedContentState(key = "profile_avatar_${key.userId}"),
-                animatedVisibilityScope = this@navEntryInstaller as AnimatedVisibilityScope
+                // Access to the AnimatedVisiblityScope
+                animatedVisibilityScope = LocalNavAnimatedContentScope.current
             )
-        )
-    }
+        }
+    )
 }
 ```
 
@@ -440,16 +440,16 @@ navigator.push(SettingsBottomSheetDestination(settingId = "notifications"))
 
 ---
 
-## 📥 Installation
+## 📥 Installation [![Release](https://jitpack.io/v/Gery711KO/Destinator.svg)](https://jitpack.io/Gery711KO/Destinator)
 
-Destinator is hosted as a **public package on GitHub Packages / JitPack**. To include the `:destinator` library in your Android project:
+
+Destinator is hosted on **JitPack**. To include the `:destinator` library in your Android project:
 
 ### 1. Configure Repository
 Add **[jitpack.io](https://jitpack.io)** to your `settings.gradle.kts` repositories:
 ```kotlin
 dependencyResolutionManagement {
     repositories {
-        google()
         mavenCentral()
         maven { url = uri("https://jitpack.io") }
     }
