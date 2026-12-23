@@ -13,23 +13,38 @@ jobs:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Generate token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Fetch all history and tags
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
 
-      - name: Find and move tag from PR head to merge commit
+      - name: Find and move tag from PR commits to merge commit
         env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
-          # Check if the last commit of the PR had a tag pointing to it
-          TAG=$(git tag --points-at "$PR_HEAD_SHA")
-          
-          if [ -n "$TAG" ]; then
-            echo "Found tag $TAG on PR commit. Moving to $MERGE_SHA..."
-            git tag -f "$TAG" "$MERGE_SHA"
-            git push origin -f "$TAG"
+          # Ensure we have the latest base branch ref to accurately isolate PR commits
+          git fetch origin "$BASE_REF"
+
+          # Find all commits in the PR range and check if any tags point to them
+          COMMITS=$(git rev-list "origin/$BASE_REF..$PR_HEAD_SHA")
+          TAGS=$(git tag --points-at $COMMITS)
+
+          if [ -n "$TAGS" ]; then
+            for TAG in $TAGS; do
+              echo "Found tag $TAG in PR commits. Moving to $MERGE_SHA..."
+              git tag -f "$TAG" "$MERGE_SHA"
+              git push origin -f "$TAG"
+            done
           else
-            echo "No tag found on PR head commit."
+            echo "No tags found on any commits in this PR."
           fi
