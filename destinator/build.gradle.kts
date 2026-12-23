@@ -35,23 +35,10 @@ afterEvaluate {
             create<MavenPublication>("release") {
                 from(components["release"])
 
-                groupId = "com.gery711k"
+                groupId = "com.github.gery711k"
                 artifactId = "destinator"
                 version = System.getenv("GITHUB_REF_NAME")
                     ?: projectConfigs.versionName
-            }
-        }
-        repositories {
-            maven {
-                name = "GitHubPackages"
-                url = uri("https://maven.pkg.github.com/${System.getenv("GITHUB_REPOSITORY") ?: "gery711k/Destinator"}")
-                credentials {
-                    username =  providers.gradleProperty("GRP_USER").orNull
-                        ?: System.getenv("GITHUB_ACTOR") ?: ""
-
-                    password = providers.gradleProperty("GRP_KEY").orNull
-                        ?: System.getenv("GITHUB_TOKEN") ?: ""
-                }
             }
         }
     }

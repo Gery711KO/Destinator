@@ -1,0 +1,35 @@
+name: Move Tag on Squash Merge
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  move-tag:
+    # Only run if the PR was actually merged (not just closed)
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Fetch all history and tags
+
+      - name: Find and move tag from PR head to merge commit
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          # Check if the last commit of the PR had a tag pointing to it
+          TAG=$(git tag --points-at "$PR_HEAD_SHA")
+          
+          if [ -n "$TAG" ]; then
+            echo "Found tag $TAG on PR commit. Moving to $MERGE_SHA..."
+            git tag -f "$TAG" "$MERGE_SHA"
+            git push origin -f "$TAG"
+          else
+            echo "No tag found on PR head commit."
+          fi
