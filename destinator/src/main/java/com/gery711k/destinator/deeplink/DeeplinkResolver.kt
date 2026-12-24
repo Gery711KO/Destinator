@@ -58,11 +58,13 @@ class DeeplinkResolver(
 
         LaunchedEffect(pending) {
             pending?.let { pending ->
-                resolve(pending.intent)?.let { resolvedDestination ->
-                    if (pending.replaceStack) {
-                        navigator.resetTo(resolvedDestination)
-                    } else {
-                        navigator.push(resolvedDestination)
+                if (pending.intent.data != null) {
+                    resolve(pending.intent)?.let { resolvedDestination ->
+                        if (pending.replaceStack) {
+                            navigator.resetTo(resolvedDestination)
+                        } else {
+                            navigator.push(resolvedDestination)
+                        }
                     }
                 }
 
