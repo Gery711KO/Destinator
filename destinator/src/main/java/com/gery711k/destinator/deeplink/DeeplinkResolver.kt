@@ -1,13 +1,80 @@
 package com.gery711k.destinator.deeplink
 
 import android.content.Intent
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.invoke
+import com.gery711k.destinator.Destinator
+import kotlinx.coroutines.flow.MutableStateFlow
 
+/**
+ * Resolver utility that parses incoming Android [Intent]s and resolves them to a [NavKey] destination
+ * using the provided [DeeplinkRegistry].
+ *
+ * @property registry The [DeeplinkRegistry] containing registered deep link matchers.
+ */
 class DeeplinkResolver(
     val registry: DeeplinkRegistry
 ) {
 
+    private val _pendingIntent = MutableStateFlow<PendingIntent?>(null)
+
+    /**
+     * Offers a new intent (from onCreate or onNewIntent).
+     *
+     * @param intent for deeplink resolution.
+     * @param replaceStack if true pending intent will replace the current navigation stack with a
+     * single start destination otherwise it will be pushed to the navigation stack.
+     */
+    fun offerIntent(intent: Intent?, replaceStack: Boolean = false) {
+        _pendingIntent.value = intent?.let {
+            PendingIntent(
+                intent = intent,
+                replaceStack = replaceStack
+            )
+        }
+    }
+
+    /**
+     * Resolves an incoming intent to a [NavKey] destination, or `null` if no match is found.
+     */
     fun resolve(intent: Intent): NavKey? = registry.find(DeepLinkRequest(intent))?.key
+
+    /**
+     * Composable utility that automatically observes and resolves pending deep links
+     * using the given [navigator].
+     *
+     * @param navigator The [Destinator] navigation manager instance to update upon deep link resolution.
+     */
+    @Composable
+    fun ResolvePendingDeeplinks(navigator: Destinator) {
+        val pending by _pendingIntent.collectAsStateWithLifecycle()
+        val activity = LocalActivity.current
+
+        LaunchedEffect(pending) {
+            pending?.let { pending ->
+                resolve(pending.intent)?.let { resolvedDestination ->
+                    if (pending.replaceStack) {
+                        navigator.resetTo(resolvedDestination)
+                    } else {
+                        navigator.push(resolvedDestination)
+                    }
+                }
+
+                offerIntent(null)
+                activity?.intent?.data = null
+                activity?.intent?.action = null
+            }
+        }
+    }
+
+    private data class PendingIntent(
+        val intent: Intent,
+        val replaceStack: Boolean
+    )
 }

@@ -18,6 +18,7 @@ It provides a robust, extensible architecture for managing navigation state, dee
 - Built-in `LocalSharedTransitionScope` for seamless shared element transitions across screens.
 - Predictive back gesture support (`NavigationEvent`) with smooth spring-physics animations.
 - Built-in lifecycle guards preventing rapid double-tap or mid-animation navigation issues.
+- Full customizability over `NavDisplay` transition specs (`transitionSpec`, `popTransitionSpec`, `predictivePopTransitionSpec`), `sizeTransform`, and `sceneStrategies`.
 
 ### 3. Flexible Scene Strategies
 - Out-of-the-box support for standard screens and modal bottom sheets (`BottomSheetSceneStrategy`).
@@ -120,7 +121,7 @@ fun profileScreen() = Destinator.navEntryInstaller<ProfileDestination> { key ->
         modifier = with(LocalSharedTransitionScope.current) {
             Modifier.sharedElement(
                 rememberSharedContentState(key = "profile_avatar_${key.userId}"),
-                // Access to the AnimatedVisiblityScope
+                // Access to the AnimatedVisibilityScope
                 animatedVisibilityScope = LocalNavAnimatedContentScope.current
             )
         }
@@ -143,7 +144,7 @@ fun profileScreen() = Destinator.navEntryInstaller<ProfileDestination> { key ->
 ```
 
 ### Hosting Navigation (`DestinatorHost`)
-Render your navigation graph in Compose using `DestinatorHost`. You can also supply custom `entryDecorators`:
+Render your navigation graph in Compose using `DestinatorHost`. You can supply custom `entryDecorators`, `sceneStrategies`, and transition specs (`transitionSpec`, `popTransitionSpec`, `predictivePopTransitionSpec`):
 ```kotlin
 @Composable
 fun MyNavHost(
@@ -154,12 +155,11 @@ fun MyNavHost(
         DestinatorHost(
             destinator = destinator,
             registry = registry,
-            // Optionally append custom decorators to default ones
+            sceneStrategies = emptyList(),
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
-                rememberResultEventBusNavEntryDecorator(),
-                // MyCustomDecorator()
+                rememberResultEventBusNavEntryDecorator()
             )
         )
     }
@@ -192,7 +192,7 @@ data class ProfileDestination(val userId: String) : NavKey
 ```
 
 ### 2. Dependency Injection Setup (Koin Module)
-Register Destinator, registry, deeplink resolver, and installers in a Koin module:
+Register registry, deeplink resolver, and installers in a Koin module (note that `Destinator` is managed at the Compose state level to support automatic process death restoration):
 ```kotlin
 @Module
 @Configuration
@@ -201,10 +201,6 @@ class NavigationModule {
     @Singleton
     fun provideNavigationRegistry(entries: List<NavEntryInstaller>) =
         Destinator.Registry(entries)
-
-    @Singleton
-    fun provideDestinator() =
-        Destinator.create(startDestination = FirstDestination)
 
     @Singleton
     fun provideDeeplinkResolver(registry: Destinator.Registry) =
@@ -218,32 +214,42 @@ class NavigationModule {
 }
 ```
 
-### 3. Setting Up Activity & Deep Link Resolution (`MainActivity`)
-Integrate Destinator in your Activity, resolve incoming deep links, and host the navigation graph:
+### 3. Setting Up Activity, Process Death Restoration & Deep Links (`MainActivity`)
+Use `rememberDestinator` for automatic backstack persistence across process death, and `deeplinkResolver.ResolvePendingDeeplinks(navigator)` to handle deep links seamlessly on launch and via `onNewIntent`:
 ```kotlin
 class MainActivity : AppCompatActivity() {
 
-    private val navigator: Destinator by inject()
     private val registry: Destinator.Registry by inject()
     private val deeplinkResolver: DeeplinkResolver by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Resolve incoming deep link intent to start destination
-        val startDestination = deeplinkResolver.resolve(intent)
-        startDestination?.let {
-            navigator.resetTo(startDestination)
-        }
+        // Offer incoming deeplink intent for later start destination resolution
+        deeplinkResolver.offerIntent(intent)
 
         setContent {
+            // Automatically preserves backstack state across process death & config changes
+            val destinator = rememberDestinator(startDestination = FirstDestination)
+
+            // Automatically resolves and handles deep links (cold start & hot start)
+            deeplinkResolver.ResolvePendingDeeplinks(destinator)
+
             MaterialTheme {
                 DestinatorHost(
-                    destinator = navigator,
+                    destinator = destinator,
                     registry = registry
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent, caller: ComponentCaller) {
+        super.onNewIntent(intent, caller)
+        setIntent(intent)
+
+        // Offer incoming new deeplink intent for processing
+        deeplinkResolver.offerIntent(intent = intent, replaceStack = false)
     }
 }
 ```
@@ -307,12 +313,12 @@ class SlideInOutTransition : Transition {
 ```
 
 ### 2. Registering Deep Link Matchers & Custom Transitions in DI
-Combine deep link matchers (`UriDeepLinkMatcher`) and custom transitions (`Transition.transition`) directly within your installer declarations:
+Combine deep link matchers (`UriDeepLinkMatcher`) and custom transitions (`Destinator.transition`) directly within your installer declarations:
 ```kotlin
 @Singleton
 @Qualifier(SecondDestination::class)
 fun provideSecondDestinationInstaller() = Destinator.navEntryInstaller<SecondDestination>(
-    metadata = { Transition.transition(SlideInOutTransition()) },
+    metadata = { Destinator.transition(SlideInOutTransition()) },
     deeplinkMatcher = arrayOf(
         UriDeepLinkMatcher(
             uriPattern = "destinator://screen/second".toUri(),
@@ -402,8 +408,6 @@ data class SettingsBottomSheetDestination(val settingId: String) : NavKey
 @Qualifier(SettingsBottomSheetDestination::class)
 fun provideSettingsBottomSheet() = Destinator.navEntryInstaller<SettingsBottomSheetDestination>(
     metadata = { 
-        // Mark this destination to be displayed inside a ModalBottomSheet
-        // Optional custom ModalBottomSheetProperties can be passed here
         BottomSheetSceneStrategy.bottomSheet(
             properties = ModalBottomSheetProperties(skipPartiallyExpanded = true)
         ) 

@@ -25,6 +25,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Find and move tag from PR commits to merge commit
         env:
@@ -33,6 +34,9 @@ jobs:
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           FOUND=false
+
+          # Ensure all remote tags are fetched
+          git fetch --tags
 
           # Loop over every commit between the pre-merge base SHA and the PR head
           for COMMIT in $(git rev-list "$BASE_SHA..$PR_HEAD_SHA"); do
