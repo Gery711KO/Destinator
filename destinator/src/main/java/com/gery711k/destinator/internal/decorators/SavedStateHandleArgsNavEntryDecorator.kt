@@ -25,7 +25,9 @@ internal fun rememberSavedStateHandleArgsNavEntryDecorator() = remember {
 internal class SavedStateHandleArgsNavEntryDecorator : NavEntryDecorator<NavKey>(
     decorate = { entry ->
         val args = entry.getNavKey()
-        val parentOwner = LocalViewModelStoreOwner.current
+        val parentOwner = checkNotNull(LocalViewModelStoreOwner.current) {
+            "No ViewModelStoreOwner provided when decorating SavedStateHandleArgs"
+        }
         val owner = rememberViewModelStoreOwner(
             parent = parentOwner,
             defaultFactory = parentOwner.defaultViewModelProviderFactory,
@@ -33,7 +35,8 @@ internal class SavedStateHandleArgsNavEntryDecorator : NavEntryDecorator<NavKey>
                 val baseExtras = parentOwner.defaultViewModelCreationExtras
 
                 MutableCreationExtras(baseExtras).apply {
-                    val bundleArgs = (get(DEFAULT_ARGS_KEY) ?: Bundle()).apply {
+                    val existingBundle = get(DEFAULT_ARGS_KEY)
+                    val bundleArgs = (existingBundle?.let { Bundle(it) } ?: Bundle()).apply {
                         runCatching {
                             val serializer = serializer(args::class.java)
                             putString(

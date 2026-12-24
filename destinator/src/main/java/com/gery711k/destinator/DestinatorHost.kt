@@ -32,11 +32,7 @@ fun DestinatorHost(
     destinator: Destinator,
     registry: Destinator.Registry,
     modifier: Modifier = Modifier,
-    entryDecorators: List<NavEntryDecorator<NavKey>> = listOf(
-        rememberSaveableStateHolderNavEntryDecorator(),
-        rememberViewModelStoreNavEntryDecorator(),
-        rememberResultEventBusNavEntryDecorator(),
-    ),
+    entryDecorators: List<NavEntryDecorator<NavKey>> = emptyList(),
 ) {
     SharedTransitionLayout {
         withCompositionLocal(LocalSharedTransitionScope provides this) {
@@ -44,10 +40,13 @@ fun DestinatorHost(
                 sharedTransitionScope = this,
                 backStack = destinator.backStack,
                 onBack = destinator::pop,
-                entryDecorators = listOf(
+                entryDecorators = entryDecorators + listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                    rememberResultEventBusNavEntryDecorator(),
                     rememberSavedStateHandleArgsNavEntryDecorator(),
                     rememberScreenLifecycleStateNavEntryDecorator(destinator as DefaultDestinator)
-                ) + (entryDecorators),
+                ),
                 sceneStrategies = listOf(BottomSheetSceneStrategy()),
                 transitionSpec = findTransition(false),
                 popTransitionSpec = findTransition(true),

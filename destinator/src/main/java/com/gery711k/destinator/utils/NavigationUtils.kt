@@ -28,7 +28,9 @@ fun <T : @Serializable Transition> Scene<NavKey>.isSubclassOf(transition: KClass
 fun Scene<NavKey>.getTransitionKey() = metadata[TransitionKey]
 
 inline fun <reified T : NavKey> SavedStateHandle.toNavKey(): T {
-    val raw = checkNotNull(get<String>("nav_key_json"))
+    val raw = checkNotNull(get<String>("nav_key_json")) {
+        "No nav_key_json found in SavedStateHandle for type ${T::class.java.simpleName}"
+    }
     return Json.decodeFromString<T>(raw)
 }
 
