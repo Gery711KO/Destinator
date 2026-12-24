@@ -12,16 +12,26 @@ import com.gery711k.destinator.internal.options.NavigationOption
 import com.gery711k.destinator.internal.redirect.RedirectHandler
 import com.gery711k.destinator.options.PopOptions
 
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
+
 @Immutable
 internal class DefaultDestinator(
-    val startDestination: NavKey
+    val startDestination: NavKey,
+    initialStack: List<NavKey>? = null
 ) : Destinator {
 
     private val redirectHandler = RedirectHandler(this)
 
-    private val _backStack = mutableStateListOf(
-        BackstackEntry(key = startDestination)
-    )
+    private val _backStack = mutableStateListOf<BackstackEntry<NavKey>>().apply {
+        if (!initialStack.isNullOrEmpty()) {
+            addAll(initialStack.map { BackstackEntry(key = it) })
+        } else {
+            add(BackstackEntry(key = startDestination))
+        }
+    }
 
     override val backStack: List<NavKey> by derivedStateOf { _backStack.map { it.key } }
 
@@ -140,5 +150,33 @@ internal class DefaultDestinator(
 
     override fun isNavigationAllowed(): State<Boolean> = derivedStateOf {
         _backStack.last().canNavigate
+    }
+
+    companion object {
+        fun saver(startDestination: NavKey): Saver<Destinator, Any> = listSaver<Destinator, Any>(
+            save = { destinator ->
+                destinator.backStack.map { key ->
+                    val clazz = key::class.qualifiedName ?: ""
+                    val json = Json.encodeToString(serializer(key::class.java), key)
+                    "$clazz::$json"
+                }
+            },
+            restore = { savedList ->
+                val restoredKeys = savedList.mapNotNull { rawItem ->
+                    runCatching {
+                        val item = rawItem as String
+                        val splitIndex = item.indexOf("::")
+                        val className = item.substring(0, splitIndex)
+                        val json = item.substring(splitIndex + 2)
+                        val clazz = Class.forName(className)
+                        Json.decodeFromString(serializer(clazz), json) as NavKey
+                    }.getOrNull()
+                }
+                DefaultDestinator(
+                    startDestination = startDestination,
+                    initialStack = restoredKeys.takeIf { it.isNotEmpty() }
+                )
+            }
+        )
     }
 }

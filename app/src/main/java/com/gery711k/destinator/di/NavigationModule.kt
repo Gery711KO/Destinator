@@ -17,7 +17,8 @@ import com.gery711k.destinator.Destinator
 import com.gery711k.destinator.deeplink.DeeplinkResolver
 import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.entry.RedirectingDestination
-import com.gery711k.destinator.transition.Transition
+import com.gery711k.destinator.navEntryInstaller
+import com.gery711k.destinator.transition
 import org.koin.core.annotation.Configuration
 import org.koin.core.annotation.Module
 import org.koin.core.annotation.Qualifier
@@ -30,10 +31,6 @@ class NavigationModule {
     @Singleton
     fun provideNavigationRegistry(entries: List<NavEntryInstaller>) =
         Destinator.Registry(entries)
-
-    @Singleton
-    fun provideDestinator() =
-        Destinator.create(startDestination = FirstDestination)
 
     @Singleton
     fun provideDeeplinkResolver(registry: Destinator.Registry) =
@@ -75,7 +72,7 @@ class NavigationModule {
     @Singleton
     @Qualifier(SecondDestination::class)
     fun provideSecondDestinationInstaller() = Destinator.navEntryInstaller<SecondDestination>(
-        metadata = { Transition.transition(SlideInOutTransition()) },
+        metadata = { Destinator.transition(SlideInOutTransition()) },
         deeplinkMatcher = arrayOf(
             UriDeepLinkMatcher(
                 uriPattern = "destinator://screen/second".toUri(),
@@ -101,7 +98,7 @@ class NavigationModule {
     @Singleton
     @Qualifier(ThirdDestination::class)
     fun provideThirdDestinationInstaller() = Destinator.navEntryInstaller<ThirdDestination>(
-        metadata = { Transition.transition(SlideInOutTransition()) },
+        metadata = { Destinator.transition(SlideInOutTransition()) },
         deeplinkMatcher = arrayOf(
             UriDeepLinkMatcher(
                 uriPattern = "destinator://screen/third".toUri(),

@@ -3,6 +3,7 @@ package com.gery711k.destinator.strategy
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.NavMetadataKey
 import androidx.navigation3.runtime.get
 import androidx.navigation3.runtime.metadata
@@ -18,16 +19,21 @@ import com.gery711k.destinator.internal.scene.BottomSheetScene
  *
  * This strategy should always be added before any non-overlay scene strategies.
  */
-class BottomSheetSceneStrategy<T : Any> : SceneStrategy<T> {
+class BottomSheetSceneStrategy : SceneStrategy<NavKey> {
 
-    @Suppress("UNCHECKED_CAST")
-    override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
+    /**
+     * Calculates the scene for the current entry stack, returning a [BottomSheetScene]
+     * if the top entry has bottom sheet metadata.
+     */
+    override fun SceneStrategyScope<NavKey>.calculateScene(
+        entries: List<NavEntry<NavKey>>
+    ): Scene<NavKey>? {
         val lastEntry = entries.lastOrNull() ?: return null
         val bottomSheetProperties = lastEntry.metadata[BottomSheetKey] ?: return null
         val args = lastEntry.metadata[NavArgKey] ?: return null
 
         return BottomSheetScene(
-            key = args as T,
+            key = args,
             previousEntries = entries.dropLast(1),
             overlaidEntries = entries.dropLast(1),
             entry = lastEntry,
@@ -38,13 +44,15 @@ class BottomSheetSceneStrategy<T : Any> : SceneStrategy<T> {
 
     companion object {
 
+        /**
+         * Metadata key marking a destination as a modal bottom sheet.
+         */
         object BottomSheetKey : NavMetadataKey<ModalBottomSheetProperties>
 
         /**
-         * Function to be called on the [NavEntry.metadata] to mark this entry as something that
-         * should be displayed within a [ModalBottomSheet].
+         * Marks an entry metadata as something that should be displayed within a [ModalBottomSheet].
          *
-         * @param properties properties that should be passed to the containing [ModalBottomSheet].
+         * @param properties Properties that should be passed to the containing [ModalBottomSheet].
          */
         fun bottomSheet(properties: ModalBottomSheetProperties = ModalBottomSheetProperties()) = metadata {
             put(BottomSheetKey, properties)

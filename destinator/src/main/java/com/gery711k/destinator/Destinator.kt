@@ -1,26 +1,13 @@
 package com.gery711k.destinator
 
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
-import androidx.navigation3.runtime.metadata
 import com.gery711k.destinator.deeplink.DeeplinkRegistry
 import com.gery711k.destinator.entry.NavEntryInstaller
-import com.gery711k.destinator.entry.NavEntryScope
 import com.gery711k.destinator.entry.RedirectingDestination
 import com.gery711k.destinator.internal.DefaultDestinator
-import com.gery711k.destinator.internal.metadatakey.NavArgKey
-import com.gery711k.destinator.internal.registry.NavEntryInstallerImpl
-import com.gery711k.destinator.internal.registry.NavEntryScopeImpl
 import com.gery711k.destinator.options.PopOptions
-import kotlinx.serialization.Serializable
-import org.koin.core.annotation.Qualifier
-import org.koin.core.annotation.Single
-import kotlin.reflect.KClass
 
 /**
  * Interface defining the navigation operations and state management for the application.
@@ -144,77 +131,5 @@ interface Destinator {
         fun create(startDestination: NavKey): Destinator = DefaultDestinator(
             startDestination = startDestination
         )
-
-        /**
-         * Creates a [NavEntryInstaller] for the reified navigation key type [T].
-         *
-         * @param T The type of [NavKey] representing the destination.
-         * @param metadata Optional builder block to configure additional navigation metadata.
-         * @param content The composable content to render for destination [T].
-         *
-         * @sample NavigationSample
-         */
-        inline fun <reified T : NavKey> navEntryInstaller(
-            vararg deeplinkMatcher: DeepLinkMatcher<NavKey, *> = emptyArray(),
-            noinline metadata: (T) -> Map<String, Any> = { emptyMap() },
-            noinline content: @Composable NavEntryScope.(T) -> Unit
-        ) = navEntryInstaller(
-            clazz = T::class,
-            deeplinkMatcher = deeplinkMatcher,
-            metadata = metadata,
-            content = content
-        )
-
-        /**
-         * Creates a [NavEntryInstaller] for the specified navigation key class [clazz].
-         *
-         * @param T The type of [NavKey] representing the destination.
-         * @param clazz The [KClass] of the navigation key.
-         * @param metadata Optional builder block to configure additional navigation metadata.
-         * @param content The composable content to render for destination [T].
-         *
-         * @sample NavigationSample
-         */
-        fun <T : NavKey> navEntryInstaller(
-            clazz: KClass<T>,
-            vararg deeplinkMatcher: DeepLinkMatcher<NavKey, *> = emptyArray(),
-            metadata: (T) -> Map<String, Any> = { emptyMap() },
-            content: @Composable NavEntryScope.(T) -> Unit
-        ): NavEntryInstaller {
-            return NavEntryInstallerImpl(
-                entry = { navigator, deeplinkRegistry ->
-                    deeplinkRegistry.register(*deeplinkMatcher)
-                    addEntryProvider(
-                        clazz = clazz,
-                        metadata = { key ->
-                            metadata(key) + metadata {
-                                put(NavArgKey, key)
-                            }
-                        },
-                        content = {
-                            val scope = remember(navigator) {
-                                NavEntryScopeImpl(navigator)
-                            }
-                            content(scope, it)
-                        }
-                    )
-                }
-            )
-        }
-    }
-}
-
-object NavigationSample {
-
-    @Serializable
-    class SampleDestination : NavKey
-
-    /**
-     * **IMPORTANT**: Always annotate with [Single] and [Qualifier] in the DI module.
-     */
-    @Single
-    @Qualifier(SampleDestination::class)
-    fun sampleScreen() = Destinator.navEntryInstaller<SampleDestination> {
-        Text("Preview content")
     }
 }
