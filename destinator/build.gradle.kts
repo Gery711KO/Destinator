@@ -11,6 +11,7 @@ import org.gradle.api.publish.maven.MavenPublication
 plugins {
     alias(libs.plugins.carbros.library)
     `maven-publish`
+    id("org.jetbrains.dokka") version "1.9.20"
 }
 
 moduleSetup {
@@ -24,9 +25,14 @@ extensions.getByType<LibraryExtension>().apply {
     publishing {
         singleVariant("release") {
             withSourcesJar()
-            withJavadocJar()
         }
     }
+}
+
+val dokkaJavadocJar = tasks.register<Jar>("dokkaJavadocJar") {
+    dependsOn("dokkaJavadoc")
+    archiveClassifier.set("javadoc")
+    from(tasks.named("dokkaJavadoc"))
 }
 
 afterEvaluate {
@@ -34,6 +40,7 @@ afterEvaluate {
         publications {
             create<MavenPublication>("release") {
                 from(components["release"])
+                artifact(tasks.named("dokkaJavadocJar"))
 
                 groupId = "com.github.gery711k"
                 artifactId = "destinator"
