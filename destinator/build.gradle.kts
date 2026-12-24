@@ -1,17 +1,13 @@
-
-import com.android.build.api.dsl.LibraryExtension
 import extensions.config.projectConfigs
 import extensions.gradle.SpecialLayers
 import extensions.gradle.setupCompose
 import extensions.gradle.setupNavigation3
 import extensions.gradle.setupSerialization
-import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
 
 plugins {
     alias(libs.plugins.carbros.library)
     `maven-publish`
-    id("org.jetbrains.dokka") version "1.9.20"
 }
 
 moduleSetup {
@@ -21,7 +17,7 @@ moduleSetup {
     setupNavigation3()
 }
 
-extensions.getByType<LibraryExtension>().apply {
+android {
     publishing {
         singleVariant("release") {
             withSourcesJar()
@@ -29,20 +25,12 @@ extensions.getByType<LibraryExtension>().apply {
     }
 }
 
-val dokkaJavadocJar = tasks.register<Jar>("dokkaJavadocJar") {
-    dependsOn("dokkaJavadoc")
-    archiveClassifier.set("javadoc")
-    from(tasks.named("dokkaJavadoc"))
-}
-
 afterEvaluate {
-    configure<PublishingExtension> {
+    publishing {
         publications {
-            create<MavenPublication>("release") {
+            register<MavenPublication>("release") {
                 from(components["release"])
-                artifact(tasks.named("dokkaJavadocJar"))
-
-                groupId = "com.github.gery711k"
+                groupId = "com.github.gery711ko"
                 artifactId = "destinator"
                 version = System.getenv("GITHUB_REF_NAME")
                     ?: projectConfigs.versionName
