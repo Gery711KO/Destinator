@@ -6,7 +6,6 @@ import androidx.navigation3.runtime.NavKey
 import com.gery711k.destinator.deeplink.DeeplinkRegistry
 import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.entry.RedirectingDestination
-import com.gery711k.destinator.internal.DefaultDestinator
 import com.gery711k.destinator.options.PopOptions
 
 /**
@@ -119,17 +118,5 @@ interface Destinator {
         val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry(),
     )
 
-    companion object {
-
-        /**
-         * Creates and returns an instance of the [Destinator] with the specified starting destination
-         * and available navigation entries.
-         *
-         * @param startDestination The initial [NavKey] to be placed on the backstack.
-         * @return A new [Destinator] instance initialized with the provided configuration.
-         */
-        fun create(startDestination: NavKey): Destinator = DefaultDestinator(
-            startDestination = startDestination
-        )
-    }
+    companion object
 }
