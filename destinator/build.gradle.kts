@@ -1,11 +1,8 @@
-
-import com.android.build.api.dsl.LibraryExtension
 import extensions.config.projectConfigs
 import extensions.gradle.SpecialLayers
 import extensions.gradle.setupCompose
 import extensions.gradle.setupNavigation3
 import extensions.gradle.setupSerialization
-import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
 
 plugins {
@@ -20,25 +17,33 @@ moduleSetup {
     setupNavigation3()
 }
 
-extensions.getByType<LibraryExtension>().apply {
+android {
     publishing {
         singleVariant("release") {
             withSourcesJar()
-            withJavadocJar()
         }
     }
 }
 
 afterEvaluate {
-    configure<PublishingExtension> {
-        publications {
-            create<MavenPublication>("release") {
-                from(components["release"])
+    val publishingVersion = (System.getenv("GITHUB_REF_NAME") ?: System.getenv("VERSION"))
+        ?.removePrefix("v")
+        ?: project.findProperty("version")?.toString()?.takeIf { it != "unspecified" }
+        ?: projectConfigs.versionName
 
-                groupId = "com.github.gery711k"
+    publishing {
+        publications {
+            register<MavenPublication>("release") {
+                from(components["release"])
+                groupId = "com.github.gery711ko"
                 artifactId = "destinator"
-                version = System.getenv("GITHUB_REF_NAME")
-                    ?: projectConfigs.versionName
+                version = publishingVersion
+            }
+            register<MavenPublication>("dev") {
+                from(components["release"])
+                groupId = "com.github.gery711ko"
+                artifactId = "destinator"
+                version = "$publishingVersion-dev"
             }
         }
     }
