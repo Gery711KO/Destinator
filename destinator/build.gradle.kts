@@ -26,14 +26,18 @@ android {
 }
 
 afterEvaluate {
+    val publishingVersion = (System.getenv("GITHUB_REF_NAME") ?: System.getenv("VERSION"))
+        ?.removePrefix("v")
+        ?: project.findProperty("version")?.toString()?.takeIf { it != "unspecified" }
+        ?: projectConfigs.versionName
+
     publishing {
         publications {
             register<MavenPublication>("release") {
                 from(components["release"])
                 groupId = "com.github.gery711ko"
                 artifactId = "destinator"
-                version = System.getenv("GITHUB_REF_NAME")
-                    ?: projectConfigs.versionName
+                version = publishingVersion
             }
         }
     }
