@@ -55,21 +55,33 @@ internal fun Project.configureAndroidEarly(
         }
 
         if(commonExtension is LibraryExtension) {
-            commonExtension.defaultConfig {
-                buildConfigField(
-                    type = "String",
-                    name = "VERSION_NAME",
-                    value = "\"${projectConfigs.versionName}\""
-                )
-                buildConfigField(
-                    type = "String",
-                    name = "VERSION_CODE",
-                    value = "\"${projectConfigs.versionCode}\""
-                )
-            }
+            with (commonExtension) {
+                defaultConfig {
+                    buildConfigField(
+                        type = "String",
+                        name = "VERSION_NAME",
+                        value = "\"${projectConfigs.versionName}\""
+                    )
+                    buildConfigField(
+                        type = "String",
+                        name = "VERSION_CODE",
+                        value = "\"${projectConfigs.versionCode}\""
+                    )
+                }
 
-            commonExtension.buildFeatures {
-                buildConfig = true
+                buildTypes {
+                    release {
+                        isMinifyEnabled = false
+                        proguardFiles(
+                            getDefaultProguardFile("proguard-android-optimize.txt"),
+                            "proguard-rules.pro"
+                        )
+                    }
+                }
+
+                buildFeatures {
+                    buildConfig = true
+                }
             }
         }
 
