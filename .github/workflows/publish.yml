@@ -30,7 +30,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Publish to GitHub Packages
-        run: ./gradlew :destinator:publishToMavenLocal
+        run: ./gradlew :destinator:publishReleasePublicationToMavenLocal
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

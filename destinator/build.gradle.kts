@@ -39,6 +39,12 @@ afterEvaluate {
                 artifactId = "destinator"
                 version = publishingVersion
             }
+            register<MavenPublication>("dev") {
+                from(components["release"])
+                groupId = "com.github.gery711ko"
+                artifactId = "destinator"
+                version = "$publishingVersion-dev"
+            }
         }
     }
 }
