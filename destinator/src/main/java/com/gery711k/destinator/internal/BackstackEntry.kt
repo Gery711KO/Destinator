@@ -10,7 +10,8 @@ import com.gery711k.destinator.internal.options.NavigationOption
 
 internal data class BackstackEntry<T : NavKey>(
     val key: T,
-    internal val navigationOptions: List<NavigationOption> = listOf(NavigationOption.SingleTop)
+    val pendingResumeTarget: NavKey? = null,
+    internal val navigationOptions: List<NavigationOption> = listOf(NavigationOption.SingleTop),
 ) {
 
     var isPredictiveBackInProgress by mutableStateOf(false)

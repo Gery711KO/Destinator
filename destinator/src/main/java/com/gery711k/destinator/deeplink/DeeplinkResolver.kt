@@ -25,11 +25,11 @@ class DeeplinkResolver(
     private val _pendingIntent = MutableStateFlow<PendingIntent?>(null)
 
     /**
-     * Offers a new intent (from onCreate or onNewIntent).
+     * Offers a new intent (from Activity `onCreate` or `onNewIntent`).
      *
-     * @param intent for deeplink resolution.
-     * @param replaceStack if true pending intent will replace the current navigation stack with a
-     * single start destination otherwise it will be pushed to the navigation stack.
+     * @param intent Intent for deep link resolution.
+     * @param replaceStack If `true`, the pending deep link will replace the current navigation stack
+     * with the resolved destination using [Destinator.resetTo]; otherwise it will be pushed via [Destinator.push].
      */
     fun offerIntent(intent: Intent?, replaceStack: Boolean = false) {
         _pendingIntent.value = intent?.let {
@@ -42,6 +42,9 @@ class DeeplinkResolver(
 
     /**
      * Resolves an incoming intent to a [NavKey] destination, or `null` if no match is found.
+     *
+     * @param intent The incoming Android [Intent] to resolve.
+     * @return The matched [NavKey] or `null` if no registered matcher matched the intent data.
      */
     fun resolve(intent: Intent): NavKey? = registry.find(DeepLinkRequest(intent))?.key
 

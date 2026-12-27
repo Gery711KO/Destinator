@@ -15,6 +15,9 @@ class DeeplinkRegistry {
 
     /**
      * Finds the best matching [NavKey] for the given [deeplink] request.
+     *
+     * @param deeplink The [DeepLinkRequest] to match against registered matchers.
+     * @return The best matching [NavKey] or `null` if no matcher matches the request.
      */
     fun find(deeplink: DeepLinkRequest) = matchers.mapNotNull { matcher ->
         matcher.match(deeplink)
@@ -22,6 +25,8 @@ class DeeplinkRegistry {
 
     /**
      * Registers one or more deep link matchers.
+     *
+     * @param matcher One or more [DeepLinkMatcher] instances to add to the registry.
      */
     fun register(vararg matcher: DeepLinkMatcher<NavKey, *>) {
         matchers.addAll(matcher.toList())

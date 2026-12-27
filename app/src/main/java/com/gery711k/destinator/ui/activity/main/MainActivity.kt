@@ -9,16 +9,13 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withCompositionLocal
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gery711k.destinator.Destinator
 import com.gery711k.destinator.DestinatorHost
 import com.gery711k.destinator.deeplink.DeeplinkResolver
 import com.gery711k.destinator.destination.FirstDestination
 import com.gery711k.destinator.rememberDestinator
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.android.ext.android.inject
 import timber.log.Timber
 
@@ -35,7 +32,10 @@ class MainActivity : AppCompatActivity() {
         deeplinkResolver.offerIntent(intent)
 
         setContent {
-            val navigator = rememberDestinator(FirstDestination)
+            val navigator = rememberDestinator(
+                startDestination = FirstDestination,
+                registry = registry
+            )
             deeplinkResolver.ResolvePendingDeeplinks(navigator)
 
             NonContentExtras(navigator)
@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
             withCompositionLocal(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
                 DestinatorHost(
                     destinator = navigator,
-                    registry = registry
+                    registry = registry,
                 )
             }
         }
