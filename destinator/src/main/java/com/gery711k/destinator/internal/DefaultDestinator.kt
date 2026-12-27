@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.deeplink.BackStackMatchResult
+import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
 import com.gery711k.destinator.Destinator
 import com.gery711k.destinator.interceptor.InterceptorResult
 import com.gery711k.destinator.interceptor.NavigationInterceptorRegistry
@@ -53,7 +55,9 @@ internal class DefaultDestinator(
         handleNavigationIntercept(
             target = destination,
             isReplace = false
-        )
+        ) {
+            performPush(destination, singleTop, popOptions)
+        }
     }
 
     override fun pop(): Boolean {
@@ -120,7 +124,9 @@ internal class DefaultDestinator(
         handleNavigationIntercept(
             target = with,
             isReplace = true
-        )
+        ) {
+            performReplaceTop(with)
+        }
     }
 
     override fun resetTo(vararg destination: NavKey) {
@@ -158,6 +164,34 @@ internal class DefaultDestinator(
 
         performReplaceTop(with = pendingTarget, pendingResumeTarget = null)
         return true
+    }
+
+    override fun processDeeplinkResult(
+        matchResult: DeepLinkMatcher.MatchResult<NavKey>,
+        clearStack: Boolean
+    ) {
+        val resultList = if (matchResult is BackStackMatchResult<*, *>) {
+            matchResult.backStack.filterIsInstance<NavKey>()
+        } else {
+            listOf(matchResult.key)
+        }
+
+        if (clearStack) {
+            _backStack.clear()
+            _backStack.addAll(
+                resultList.map {
+                    BackstackEntry(key = it)
+                }
+            )
+        } else {
+            resultList.forEach {
+                performPush(
+                    destination = it,
+                    singleTop = true,
+                    popOptions = null
+                )
+            }
+        }
     }
 
     internal fun backstackEntry(entry: NavKey) =
@@ -251,12 +285,13 @@ internal class DefaultDestinator(
     private fun handleNavigationIntercept(
         target: NavKey,
         isReplace: Boolean,
+        onProceed: () -> Unit,
     ) {
         coroutineScope.launch {
             if (navMutex.isLocked) return@launch
             navMutex.withLock {
                 when (val result = interceptorRegistry.intercept(target)) {
-                    is InterceptorResult.Proceed -> performReplaceTop(target)
+                    is InterceptorResult.Proceed -> onProceed()
                     is InterceptorResult.Redirect -> handleRedirectResult(
                         originalTarget = target,
                         result = result,

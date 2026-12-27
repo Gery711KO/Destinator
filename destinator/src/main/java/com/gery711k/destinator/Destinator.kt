@@ -3,7 +3,9 @@ package com.gery711k.destinator
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
 import com.gery711k.destinator.deeplink.DeeplinkRegistry
+import com.gery711k.destinator.deeplink.DeeplinkResolver
 import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.interceptor.NavigationInterceptor
 import com.gery711k.destinator.interceptor.NavigationInterceptorRegistry
@@ -104,6 +106,15 @@ interface Destinator {
      * @return `true` if a pending redirection existed and was executed, `false` otherwise.
      */
     fun redirect(): Boolean
+
+    /**
+     * Processes the [DeepLinkMatcher.MatchResult] from the [DeeplinkResolver].
+     *
+     * @param matchResult The result of [DeeplinkResolver.resolve].
+     * @param clearStack Specifies if the stack should be cleared before applying the deeplink
+     * result to the backstack.
+     */
+    fun processDeeplinkResult(matchResult: DeepLinkMatcher.MatchResult<NavKey>, clearStack: Boolean)
 
     /**
      * Returns whether navigation is allowed on [currentDestination] or not.

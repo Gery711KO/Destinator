@@ -85,7 +85,7 @@ dependencies {
 In your module's `build.gradle.kts`:
 ```kotlin
 dependencies {
-    implementation("com.github.gery711ko:destinator:<latest-version>")
+    implementation("io.github.gery711ko:destinator:<latest-version>")
 }
 ```
 
@@ -107,6 +107,7 @@ interface Destinator {
     fun replaceTop(with: NavKey)
     fun resetTo(vararg destination: NavKey)
     fun redirect(): Boolean
+    fun processDeeplinkResult(matchResult: DeepLinkMatcher.MatchResult<NavKey>, clearStack: Boolean)
     fun isNavigationAllowed(): State<Boolean>
 }
 ```
@@ -133,6 +134,9 @@ navigator.replaceTop(with = DashboardDestination)
 
 // Reset the entire backstack
 navigator.resetTo(HomeDestination, ProfileDestination(userId = "123"))
+
+// Resolves a deeplink result, and clears the backstack before applying the result
+navigator.processDeeplinkResult(deeplinkResolver.resolve(intent), clearStack = true)
 ```
 
 ### Extracting Arguments in ViewModel (`toNavKey()`)
@@ -344,7 +348,7 @@ class MainActivity : AppCompatActivity() {
             val destinator = rememberDestinator(startDestination = FirstDestination, registry = registry)
 
             // Automatically resolves and handles deep links (cold start & hot start)
-            deeplinkResolver.ResolvePendingDeeplinks(destinator)
+            deeplinkResolver.ResolvePendingDeeplink(destinator)
 
             MaterialTheme {
                 DestinatorHost(
@@ -426,14 +430,12 @@ class SlideInOutTransition : Transition {
 ### 2. Registering Deep Link Matchers & Custom Transitions in DI
 Combine deep link matchers (`UriDeepLinkMatcher`) and custom transitions (`Destinator.transition`) directly within your installer declarations:
 ```kotlin
-@Singleton
-@Qualifier(SecondDestination::class)
-fun provideSecondDestinationInstaller() = Destinator.navEntryInstaller<SecondDestination>(
+val deeplinkDestinationInstaller = Destinator.navEntryInstaller<DeeplinkDestination>(
     metadata = { Destinator.transition(SlideInOutTransition()) },
     deeplinkMatcher = arrayOf(
         UriDeepLinkMatcher(
-            uriPattern = "destinator://screen/second".toUri(),
-            serializer = SecondDestination.serializer()
+            uriPattern = "destinator://screen/deeplink".toUri(),
+            serializer = serializer<DeeplinkDestination>()
         )
     )
 ) {
@@ -468,22 +470,29 @@ Perform conditional, asynchronous, or redirected navigation by passing an `inter
 ```kotlin
 @Singleton
 @Qualifier(ThirdDestination::class)
-fun provideThirdDestinationInstaller() = Destinator.navEntryInstaller<ThirdDestination>(
+fun checkoutScreen(
+    isLoggedInUseCase: IsLoggedInUseCase
+) = Destinator.navEntryInstaller<CheckoutDestination>(
     metadata = { Destinator.transition(SlideInOutTransition()) },
     intercept = {
-        delay(2.seconds) // Simulate async session or auth check
-        InterceptorResult.Redirect(
-            destination = SecondDestination,
-            saveForResume = true
-        )
+        // Suspend login check
+        val isLoggedIn = isLoggedInUseCase()
+        if (isLoggedIn) {
+            InterceptorResult.Proceed
+        } else {
+            InterceptorResult.Redirect(
+                destination = SecondDestination,
+                saveForResume = true
+            )
+        }
     }
 ) { key ->
     // Screen Content
 }
 
 // Inside your UI screen, observe isNavigationInterceptionInProgress to show a loading indicator:
-Button(onClick = { navigator.push(ThirdDestination) }) {
-    Text("Navigate to Third")
+Button(onClick = { navigator.push(CheckoutDestination) }) {
+    Text("Navigate to Checkout")
     CapturedAnimatedVisibility(visible = isNavigationInterceptionInProgress) {
         Spacer(Modifier.width(8.dp))
         CircularProgressIndicator(
