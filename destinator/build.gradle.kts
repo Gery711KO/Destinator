@@ -8,6 +8,7 @@ import org.gradle.api.publish.maven.MavenPublication
 plugins {
     alias(libs.plugins.carbros.library)
     `maven-publish`
+    signing
 }
 
 moduleSetup {
@@ -25,30 +26,57 @@ android {
     }
 }
 
-tasks.withType<GenerateModuleMetadata>().configureEach {
-    enabled = false
-}
-
 afterEvaluate {
-    val publishingVersion = (System.getenv("GITHUB_REF_NAME") ?: System.getenv("VERSION"))
-        ?.removePrefix("v")
-        ?: project.findProperty("version")?.toString()?.takeIf { it != "unspecified" }
-        ?: projectConfigs.versionName
-
     publishing {
         publications {
             register<MavenPublication>("release") {
-                from(components["release"])
-                groupId = "com.github.gery711ko"
+                groupId = "io.github.gery711ko"
                 artifactId = "destinator"
-                version = publishingVersion
-            }
-            register<MavenPublication>("dev") {
-                from(components["release"])
-                groupId = "com.github.gery711ko"
-                artifactId = "destinator"
-                version = "$publishingVersion-dev"
+                version = System.getenv("GITHUB_REF_NAME") ?: projectConfigs.versionName
+
+                afterEvaluate {
+                    from(components["release"])
+                }
+
+                pom {
+                    name.set("Destinator")
+                    description.set("Navigation library for Android and Jetpack Compose")
+                    url.set("https://github.com")
+                    licenses {
+                        license {
+                            name.set("The Apache License, Version 2.0")
+                            url.set("https://apache.org")
+                        }
+                    }
+                    developers {
+                        developer {
+                            id.set("Gery711KO")
+                            name.set("Gery711KO")
+                            url.set("https://github.com")
+                        }
+                    }
+                    scm {
+                        connection.set("scm:git:git://https://github.com")
+                        developerConnection.set("scm:git:ssh://github.com:Gery711KO/Destinator.git")
+                        url.set("https://github.com")
+                    }
+                }
             }
         }
+        repositories {
+            maven {
+                name = "staging"
+                url = layout.buildDirectory.dir("staging-repo").get().asFile.toURI()
+            }
+        }
+    }
+
+    signing {
+        val signingKey = System.getenv("SIGNING_KEY")
+        val signingPassword = System.getenv("SIGNING_PASSWORD")
+        if (!signingKey.isNullOrBlank() && !signingPassword.isNullOrBlank()) {
+            useInMemoryPgpKeys(signingKey, signingPassword)
+        }
+        sign(publishing.publications["release"])
     }
 }
