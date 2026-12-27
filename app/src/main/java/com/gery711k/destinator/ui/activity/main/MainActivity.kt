@@ -36,7 +36,7 @@ class MainActivity : AppCompatActivity() {
                 startDestination = FirstDestination,
                 registry = registry
             )
-            deeplinkResolver.ResolvePendingDeeplinks(navigator)
+            deeplinkResolver.ResolvePendingDeeplink(navigator)
 
             NonContentExtras(navigator)
             MainContent(navigator)
