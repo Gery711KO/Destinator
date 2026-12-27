@@ -3,18 +3,19 @@ package com.gery711k.destinator.internal.registry
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.gery711k.destinator.Destinator
-import com.gery711k.destinator.deeplink.DeeplinkRegistry
 import com.gery711k.destinator.entry.NavEntryInstaller
+import com.gery711k.destinator.interceptor.NavigationInterceptor
 
 internal class NavEntryInstallerImpl(
-    val entry: EntryProviderScope<NavKey>.(Destinator, DeeplinkRegistry) -> Unit
+    val interceptor: NavigationInterceptor?,
+    val entry: EntryProviderScope<NavKey>.(Destinator, Destinator.Registry) -> Unit
 ) : NavEntryInstaller {
 
     override fun install(
         navigator: Destinator,
-        deeplinkRegistry: DeeplinkRegistry,
+        registry: Destinator.Registry,
         scope: EntryProviderScope<NavKey>
     ) {
-        with(scope) { entry(navigator, deeplinkRegistry) }
+        scope.entry(navigator, registry)
     }
 }

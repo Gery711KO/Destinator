@@ -40,6 +40,59 @@ It provides a robust, extensible architecture for managing navigation state, dee
 
 ---
 
+## 🚀 Installation [![Release](https://jitpack.io/v/Gery711KO/Destinator.svg)](https://jitpack.io/#Gery711KO/Destinator)
+
+Destinator is hosted on **JitPack**.
+
+### Prerequisites
+- Android Studio Ladybug / Koala or newer
+- JDK 17 or higher
+- Jetpack Compose & Jetpack Navigation 3 (`androidx.navigation3`)
+
+---
+
+### 1. Configure Repository
+Add **[jitpack.io](https://jitpack.io)** to your `settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://jitpack.io") }
+    }
+}
+```
+
+### 2. Add Dependency
+
+#### Option A: Version Catalog (`gradle/libs.versions.toml`) — Recommended
+In `gradle/libs.versions.toml`:
+```toml
+[versions]
+destinator = "<latest-version>"
+
+[libraries]
+destinator = { group = "com.github.gery711ko", name = "destinator", version.ref = "destinator" }
+```
+
+Then in your module's `build.gradle.kts`:
+```kotlin
+dependencies {
+    implementation(libs.destinator)
+}
+```
+
+#### Option B: Direct Gradle Dependency (`build.gradle.kts`)
+In your module's `build.gradle.kts`:
+```kotlin
+dependencies {
+    implementation("com.github.gery711ko:destinator:<latest-version>")
+}
+```
+
+---
+
 ## 🛠️ Core API & Architecture
 
 ### `Destinator` Interface
@@ -49,13 +102,12 @@ Manages the backstack and navigation operations:
 interface Destinator {
     val backStack: List<NavKey>
     val currentDestination: NavKey
-    
+
     fun push(destination: NavKey, singleTop: Boolean = true, popOptions: PopOptions? = null)
     fun pop(): Boolean
     fun pop(toDestination: NavKey, inclusive: Boolean = false): Boolean
     fun replaceTop(with: NavKey)
     fun resetTo(vararg destination: NavKey)
-    fun redirected(destination: RedirectingDestination, cleanStack: Boolean)
     fun redirect(): Boolean
     fun isNavigationAllowed(): State<Boolean>
 }
@@ -191,7 +243,9 @@ data object FirstDestination : NavKey
 data class ProfileDestination(val userId: String) : NavKey
 ```
 
-### 2. Dependency Injection Setup (Koin Module)
+### 2. Setting Up Navigation Entries & Registry
+
+#### 2a. Dependency Injection with Koin
 Register registry, deeplink resolver, and installers in a Koin module (note that `Destinator` is managed at the Compose state level to support automatic process death restoration):
 ```kotlin
 @Module
@@ -214,6 +268,65 @@ class NavigationModule {
 }
 ```
 
+#### 2b. Dependency Injection with Hilt
+Provide `Destinator.Registry`, `DeeplinkResolver`, and bind entry installers using Hilt multibindings (`@IntoSet`):
+```kotlin
+@Module
+@InstallIn(SingletonComponent::class)
+object NavigationModule {
+
+    @Provides
+    @IntoSet
+    fun provideFirstDestinationInstaller(): NavEntryInstaller =
+        Destinator.navEntryInstaller<FirstDestination> {
+            FirstScreen(onNavigate = { navigator.push(SecondDestination) })
+        }
+
+    @Provides
+    @IntoSet
+    fun provideSecondDestinationInstaller(): NavEntryInstaller =
+        Destinator.navEntryInstaller<SecondDestination> {
+            SecondScreen(onBack = { navigator.pop() })
+        }
+
+    @Provides
+    @Singleton
+    fun provideNavigationRegistry(
+        installers: Set<@JvmSuppressWildcards NavEntryInstaller>
+    ): Destinator.Registry = Destinator.Registry(
+        navEntryInstallers = installers.toList()
+    )
+
+    @Provides
+    @Singleton
+    fun provideDeeplinkResolver(registry: Destinator.Registry): DeeplinkResolver =
+        DeeplinkResolver(registry.deeplinkRegistry)
+}
+```
+
+#### 2c. Manual Setup (Without Dependency Injection)
+If you are not using a DI framework, instantiate installers, `Destinator.Registry`, and `DeeplinkResolver` manually:
+```kotlin
+// Define navigation installers as top-level properties or factory functions
+val firstDestinationInstaller = Destinator.navEntryInstaller<FirstDestination> {
+    FirstScreen(onNavigate = { navigator.push(SecondDestination) })
+}
+
+val secondDestinationInstaller = Destinator.navEntryInstaller<SecondDestination> {
+    SecondScreen(onBack = { navigator.pop() })
+}
+
+// Instantiate central registry & deeplink resolver
+val navigationRegistry = Destinator.Registry(
+    navEntryInstallers = listOf(
+        firstDestinationInstaller,
+        secondDestinationInstaller
+    )
+)
+
+val deeplinkResolver = DeeplinkResolver(navigationRegistry.deeplinkRegistry)
+```
+
 ### 3. Setting Up Activity, Process Death Restoration & Deep Links (`MainActivity`)
 Use `rememberDestinator` for automatic backstack persistence across process death, and `deeplinkResolver.ResolvePendingDeeplinks(navigator)` to handle deep links seamlessly on launch and via `onNewIntent`:
 ```kotlin
@@ -230,7 +343,7 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             // Automatically preserves backstack state across process death & config changes
-            val destinator = rememberDestinator(startDestination = FirstDestination)
+            val destinator = rememberDestinator(startDestination = FirstDestination, registry = registry)
 
             // Automatically resolves and handles deep links (cold start & hot start)
             deeplinkResolver.ResolvePendingDeeplinks(destinator)
@@ -342,58 +455,45 @@ fun provideSecondDestinationInstaller() = Destinator.navEntryInstaller<SecondDes
 }
 ```
 
-### 3. Using Redirecting Navigation
-Perform conditional or redirected navigation using `navigator.redirected` and `navigator.redirect()`. This is particularly useful for intercepting navigation flows, authentication gates, onboarding steps, or verification screens.
+### 3. Using Automatic Navigation Interceptors (`NavigationInterceptor`)
+Perform conditional, asynchronous, or redirected navigation by passing an `intercept` parameter directly to `navEntryInstaller`. Interceptors evaluate automatically whenever navigation to that destination occurs.
 
 #### How It Works
-- **`navigator.redirected(destination = RedirectingDestination(initial, redirectTo), cleanStack = false)`**: Initiates a redirection flow. It pushes (or resets) the stack to the `initial` destination while remembering the pending `redirectTo` destination.
-- **`navigator.redirect()`**: Executed from the `initial` screen (e.g., after successful authentication or loading), it seamlessly replaces the current top entry with the `redirectTo` destination.
+- **`intercept` in `navEntryInstaller`**: Implement a `NavigationInterceptor` returning an `InterceptorResult`.
+- **`InterceptorResult.Proceed`**: Allows navigation to proceed normally.
+- **`InterceptorResult.Redirect(destination, cleanStack = false, saveForResume = true)`**: Automatically redirects to `destination` (e.g. `SecondDestination`). If `saveForResume` is `true`, `Destinator` remembers the original target so calling `navigator.redirect()` from the redirected screen completes the flow and resumes navigation.
+- **`InterceptorResult.Block`**: Cancels navigation, leaving the backstack unchanged.
+- **`navigator.redirect()`**: Executed from the redirected screen (e.g. after successful auth/processing), it completes the redirection flow back to the target screen.
+- **`isNavigationInterceptionInProgress`**: Observable boolean state available in `NavEntryScope` indicating when an asynchronous interceptor check is actively running (useful for showing loading spinners in UI).
 
-#### Real-World Use Cases
-
-##### 1. Authentication / Login Gate
-When a user attempts to access a protected screen (e.g., Checkout) while unauthenticated:
+#### Example: Interceptor with Async Delay & Loading State
 ```kotlin
-// Intercept navigation to checkout and redirect through Login first
-navigator.redirected(
-    destination = RedirectingDestination(
-        initial = LoginDestination,
-        redirectTo = CheckoutDestination
-    ),
-    cleanStack = false
-)
-
-// Inside LoginDestination ViewModel/UI after successful login:
-Button(onClick = { 
-    // Perform login, then complete the redirect to CheckoutDestination
-    navigator.redirect() 
-}) {
-    Text("Login & Continue")
+@Singleton
+@Qualifier(ThirdDestination::class)
+fun provideThirdDestinationInstaller() = Destinator.navEntryInstaller<ThirdDestination>(
+    metadata = { Destinator.transition(SlideInOutTransition()) },
+    intercept = {
+        delay(2.seconds) // Simulate async session or auth check
+        InterceptorResult.Redirect(
+            destination = SecondDestination,
+            saveForResume = true
+        )
+    }
+) { key ->
+    // Screen Content
 }
-```
 
-##### 2. Splash / Onboarding Flow
-Routing users on app startup based on onboarding completion status:
-```kotlin
-navigator.redirected(
-    destination = RedirectingDestination(
-        initial = OnboardingDestination,
-        redirectTo = HomeDestination
-    ),
-    cleanStack = true // Clears the stack so user cannot back into onboarding
-)
-```
-
-##### 3. Verification & Interstitial Loading
-Passing through a processing or loading screen before arriving at the final destination:
-```kotlin
-navigator.redirected(
-    destination = RedirectingDestination(
-        initial = LoadingSpinnerDestination,
-        redirectTo = DashboardDestination
-    ),
-    cleanStack = false
-)
+// Inside your UI screen, observe isNavigationInterceptionInProgress to show a loading indicator:
+Button(onClick = { navigator.push(ThirdDestination) }) {
+    Text("Navigate to Third")
+    CapturedAnimatedVisibility(visible = isNavigationInterceptionInProgress) {
+        Spacer(Modifier.width(8.dp))
+        CircularProgressIndicator(
+            color = LocalContentColor.current,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
 ```
 
 ### 4. Modal Bottom Sheet Destinations (`BottomSheetSceneStrategy`)
@@ -431,41 +531,6 @@ fun provideSettingsBottomSheet() = Destinator.navEntryInstaller<SettingsBottomSh
 From any screen, push the bottom sheet key just like a standard navigation destination:
 ```kotlin
 navigator.push(SettingsBottomSheetDestination(settingId = "notifications"))
-```
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- Android Studio Ladybug / Koala or newer
-- JDK 17 or higher
-- Jetpack Compose & Jetpack Navigation 3 (`androidx.navigation3`)
-
----
-
-## 📥 Installation [![Release](https://jitpack.io/v/Gery711KO/Destinator.svg)](https://jitpack.io/Gery711KO/Destinator)
-
-
-Destinator is hosted on **JitPack**. To include the `:destinator` library in your Android project:
-
-### 1. Configure Repository
-Add **[jitpack.io](https://jitpack.io)** to your `settings.gradle.kts` repositories:
-```kotlin
-dependencyResolutionManagement {
-    repositories {
-        mavenCentral()
-        maven { url = uri("https://jitpack.io") }
-    }
-}
-```
-
-### 2. Add Dependency
-Add the dependency in your module's `build.gradle.kts`:
-```kotlin
-dependencies {
-    implementation("com.github.gery711ko:destinator:<latest-version>")
-}
 ```
 
 ---

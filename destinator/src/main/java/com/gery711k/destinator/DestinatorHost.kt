@@ -78,7 +78,7 @@ fun DestinatorHost(
                 predictivePopTransitionSpec = predictivePopTransitionSpec,
                 entryProvider = entryProvider {
                     registry.navEntryInstallers.forEach { installer ->
-                        installer.install(destinator, registry.deeplinkRegistry, this)
+                        installer.install(destinator, registry, this)
                     }
                 },
             )
