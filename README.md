@@ -1,5 +1,5 @@
 # Destinator 🚀
-[![Release](https://jitpack.io/v/Gery711KO/Destinator.svg)](https://jitpack.io/#Gery711KO/Destinator)
+![Maven Central Version](https://img.shields.io/maven-central/v/io.github.gery711ko/destinator)
 
 **Destinator** is a modern, type-safe navigation library for Android Jetpack Compose, built on top of Jetpack Navigation 3 (`androidx.navigation3`). 
 
@@ -40,9 +40,9 @@ It provides a robust, extensible architecture for managing navigation state, dee
 
 ---
 
-## 🚀 Installation [![Release](https://jitpack.io/v/Gery711KO/Destinator.svg)](https://jitpack.io/#Gery711KO/Destinator)
+## 🚀 Installation ![Maven Central Version](https://img.shields.io/maven-central/v/io.github.gery711ko/destinator)
 
-Destinator is hosted on **JitPack**.
+Destinator is hosted on **MavenCentral**.
 
 ### Prerequisites
 - Android Studio Ladybug / Koala or newer
@@ -52,14 +52,12 @@ Destinator is hosted on **JitPack**.
 ---
 
 ### 1. Configure Repository
-Add **[jitpack.io](https://jitpack.io)** to your `settings.gradle.kts`:
+Add **mavenCentral** to your `settings.gradle.kts`:
 
 ```kotlin
 dependencyResolutionManagement {
     repositories {
-        google()
         mavenCentral()
-        maven { url = uri("https://jitpack.io") }
     }
 }
 ```
@@ -73,7 +71,7 @@ In `gradle/libs.versions.toml`:
 destinator = "<latest-version>"
 
 [libraries]
-destinator = { group = "com.github.gery711ko", name = "destinator", version.ref = "destinator" }
+destinator = { group = "io.github.gery711ko", name = "destinator", version.ref = "destinator" }
 ```
 
 Then in your module's `build.gradle.kts`:
