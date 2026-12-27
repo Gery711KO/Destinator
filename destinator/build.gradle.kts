@@ -25,6 +25,10 @@ android {
     }
 }
 
+tasks.withType<GenerateModuleMetadata>().configureEach {
+    enabled = false
+}
+
 afterEvaluate {
     val publishingVersion = (System.getenv("GITHUB_REF_NAME") ?: System.getenv("VERSION"))
         ?.removePrefix("v")
