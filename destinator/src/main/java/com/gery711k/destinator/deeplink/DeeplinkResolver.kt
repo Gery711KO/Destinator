@@ -7,6 +7,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.deeplink.BackStackMatchResult
+import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.invoke
 import com.gery711k.destinator.Destinator
@@ -41,12 +43,13 @@ class DeeplinkResolver(
     }
 
     /**
-     * Resolves an incoming intent to a [NavKey] destination, or `null` if no match is found.
+     * Resolves an incoming intent to a [DeepLinkMatcher.MatchResult], or `null` if no match is found.
      *
      * @param intent The incoming Android [Intent] to resolve.
-     * @return The matched [NavKey] or `null` if no registered matcher matched the intent data.
+     * @return The matched [DeepLinkMatcher.MatchResult] or `null` if no registered matcher matched
+     * the intent data.
      */
-    fun resolve(intent: Intent): NavKey? = registry.find(DeepLinkRequest(intent))?.key
+    fun resolve(intent: Intent): DeepLinkMatcher.MatchResult<NavKey>? = registry.find(DeepLinkRequest(intent))
 
     /**
      * Composable utility that automatically observes and resolves pending deep links
@@ -55,19 +58,18 @@ class DeeplinkResolver(
      * @param navigator The [Destinator] navigation manager instance to update upon deep link resolution.
      */
     @Composable
-    fun ResolvePendingDeeplinks(navigator: Destinator) {
+    fun ResolvePendingDeeplink(navigator: Destinator) {
         val pending by _pendingIntent.collectAsStateWithLifecycle()
         val activity = LocalActivity.current
 
         LaunchedEffect(pending) {
             pending?.let { pending ->
                 if (pending.intent.data != null) {
-                    resolve(pending.intent)?.let { resolvedDestination ->
-                        if (pending.replaceStack) {
-                            navigator.resetTo(resolvedDestination)
-                        } else {
-                            navigator.push(resolvedDestination)
-                        }
+                    resolve(pending.intent)?.let { resolved ->
+                        navigator.processDeeplinkResult(
+                            matchResult = resolved,
+                            clearStack = pending.replaceStack
+                        )
                     }
                 }
 

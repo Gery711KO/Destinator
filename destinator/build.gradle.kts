@@ -29,39 +29,8 @@ android {
 afterEvaluate {
     publishing {
         publications {
-            register<MavenPublication>("release") {
-                groupId = "io.github.gery711ko"
-                artifactId = "destinator"
-                version = System.getenv("GITHUB_REF_NAME") ?: projectConfigs.versionName
-
-                afterEvaluate {
-                    from(components["release"])
-                }
-
-                pom {
-                    name.set("Destinator")
-                    description.set("Navigation library for Android and Jetpack Compose")
-                    url.set("https://github.com")
-                    licenses {
-                        license {
-                            name.set("The Apache License, Version 2.0")
-                            url.set("https://apache.org")
-                        }
-                    }
-                    developers {
-                        developer {
-                            id.set("Gery711KO")
-                            name.set("Gery711KO")
-                            url.set("https://github.com")
-                        }
-                    }
-                    scm {
-                        connection.set("scm:git:git://https://github.com")
-                        developerConnection.set("scm:git:ssh://github.com:Gery711KO/Destinator.git")
-                        url.set("https://github.com")
-                    }
-                }
-            }
+            createMavenPublication("release")
+            createMavenPublication("dev", "-dev")
         }
         repositories {
             maven {
@@ -78,5 +47,41 @@ afterEvaluate {
             useInMemoryPgpKeys(signingKey, signingPassword)
         }
         sign(publishing.publications["release"])
+    }
+}
+
+private fun PublicationContainer.createMavenPublication(type: String, versionSuffix: String = "") {
+    register<MavenPublication>(type) {
+        groupId = "io.github.gery711ko"
+        artifactId = "destinator"
+        version = (System.getenv("GITHUB_REF_NAME") ?: projectConfigs.versionName) + versionSuffix
+
+        afterEvaluate {
+            from(components["release"])
+        }
+
+        pom {
+            name.set("Destinator")
+            description.set("Navigation library for Android and Jetpack Compose")
+            url.set("https://github.com")
+            licenses {
+                license {
+                    name.set("The Apache License, Version 2.0")
+                    url.set("https://apache.org")
+                }
+            }
+            developers {
+                developer {
+                    id.set("Gery711KO")
+                    name.set("Gery711KO")
+                    url.set("https://github.com")
+                }
+            }
+            scm {
+                connection.set("scm:git:git://https://github.com")
+                developerConnection.set("scm:git:ssh://github.com:Gery711KO/Destinator.git")
+                url.set("https://github.com")
+            }
+        }
     }
 }
