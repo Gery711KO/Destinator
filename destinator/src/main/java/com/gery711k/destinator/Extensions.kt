@@ -10,6 +10,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.entry.NavEntryScope
+import com.gery711k.destinator.interceptor.NavigationInterceptor
 import com.gery711k.destinator.internal.metadatakey.NavArgKey
 import com.gery711k.destinator.internal.registry.NavEntryInstallerImpl
 import com.gery711k.destinator.internal.registry.NavEntryScopeImpl
@@ -20,15 +21,20 @@ import kotlin.reflect.KClass
  * Creates a [NavEntryInstaller] for the reified navigation key type [T].
  *
  * @param T The type of [NavKey] representing the destination.
+ * @param intercept Optional [NavigationInterceptor] to execute when navigating to destination [T].
+ * @param deeplinkMatcher Optional array of [DeepLinkMatcher] instances to match deep link requests to destination [T].
  * @param metadata Optional builder block to configure additional navigation metadata.
  * @param content The composable content to render for destination [T].
+ * Inside the content block, `this` is [NavEntryScope].
  */
 inline fun <reified T : NavKey> Destinator.Companion.navEntryInstaller(
+    intercept: NavigationInterceptor? = null,
     vararg deeplinkMatcher: DeepLinkMatcher<NavKey, *> = emptyArray(),
     noinline metadata: (T) -> Map<String, Any> = { emptyMap() },
     noinline content: @Composable NavEntryScope.(T) -> Unit
 ) = navEntryInstaller(
     clazz = T::class,
+    intercept = intercept,
     deeplinkMatcher = deeplinkMatcher,
     metadata = metadata,
     content = content
@@ -39,18 +45,27 @@ inline fun <reified T : NavKey> Destinator.Companion.navEntryInstaller(
  *
  * @param T The type of [NavKey] representing the destination.
  * @param clazz The [KClass] of the navigation key.
+ * @param intercept Optional [NavigationInterceptor] to execute when navigating to destination [T].
+ * @param deeplinkMatcher Optional array of [DeepLinkMatcher] instances to match deep link requests to destination [T].
  * @param metadata Optional builder block to configure additional navigation metadata.
  * @param content The composable content to render for destination [T].
+ * Inside the content block, `this` is [NavEntryScope].
  */
 fun <T : NavKey> Destinator.Companion.navEntryInstaller(
     clazz: KClass<T>,
+    intercept: NavigationInterceptor?,
     vararg deeplinkMatcher: DeepLinkMatcher<NavKey, *> = emptyArray(),
     metadata: (T) -> Map<String, Any> = { emptyMap() },
     content: @Composable NavEntryScope.(T) -> Unit
 ): NavEntryInstaller {
     return NavEntryInstallerImpl(
-        entry = { navigator, deeplinkRegistry ->
-            deeplinkRegistry.register(*deeplinkMatcher)
+        interceptor = intercept,
+        entry = { navigator, registry ->
+            registry.deeplinkRegistry.register(*deeplinkMatcher)
+            registry.interceptorRegistry.register(
+                destination = clazz,
+                interceptor = intercept
+            )
             addEntryProvider(
                 clazz = clazz,
                 metadata = { key ->
@@ -58,11 +73,14 @@ fun <T : NavKey> Destinator.Companion.navEntryInstaller(
                         put(NavArgKey, key)
                     }
                 },
-                content = {
+                content = { args ->
                     val scope = remember(navigator) {
                         NavEntryScopeImpl(navigator)
+                    }.apply {
+                        isNavigationInterceptionInProgress =
+                            registry.interceptorRegistry.isIntercepting
                     }
-                    content(scope, it)
+                    content(scope,args)
                 }
             )
         }

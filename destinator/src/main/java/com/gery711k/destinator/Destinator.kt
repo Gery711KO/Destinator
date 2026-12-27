@@ -5,13 +5,15 @@ import androidx.compose.runtime.State
 import androidx.navigation3.runtime.NavKey
 import com.gery711k.destinator.deeplink.DeeplinkRegistry
 import com.gery711k.destinator.entry.NavEntryInstaller
-import com.gery711k.destinator.entry.RedirectingDestination
+import com.gery711k.destinator.interceptor.NavigationInterceptor
+import com.gery711k.destinator.interceptor.NavigationInterceptorRegistry
 import com.gery711k.destinator.options.PopOptions
 
 /**
  * Interface defining the navigation operations and state management for the application.
  *
  * It manages a backstack of [NavKey]s and provides methods for forward and backward navigation.
+ * Navigation operations seamlessly support automatic interception via [NavigationInterceptor].
  */
 @Stable
 interface Destinator {
@@ -30,6 +32,9 @@ interface Destinator {
     /**
      * Navigates to a new destination by adding the provided [NavKey] to the backstack.
      * The navigation only occurs if the current state allows navigation (e.g., the current screen is loaded).
+     *
+     * If a [NavigationInterceptor] is registered for [destination], navigation will evaluate
+     * the interceptor before executing the push.
      *
      * @param destination The key representing the destination screen to navigate to.
      * @param singleTop If true the same screen can only be on top once. Otherwise, there can be multiple
@@ -70,6 +75,9 @@ interface Destinator {
      * This operation removes the last entry and adds the new one, ensuring the backstack
      * size remains the same.
      *
+     * If a [NavigationInterceptor] is registered for [with], navigation will evaluate
+     * the interceptor before replacing the top entry.
+     *
      * @param with The key representing the new destination screen.
      */
     fun replaceTop(with: NavKey)
@@ -77,25 +85,23 @@ interface Destinator {
     /**
      * Resets the entire navigation stack and puts [destination] on top in order.
      *
+     * If a [NavigationInterceptor] is registered for the top destination key, navigation
+     * will evaluate the interceptor before updating the stack.
+     *
      * @param destination screen or list of screens to put on the navigation stack.
      */
     fun resetTo(vararg destination: NavKey)
 
     /**
-     * Navigates on the backstack with a redirected [destination]
+     * Executes a pending redirection flow if one was saved by a [NavigationInterceptor].
      *
-     * @param destination A redirection with [RedirectingDestination.initial] and [RedirectingDestination.redirectTo] params.
-     * @param cleanStack If true the back stack is cleared and the redirection happens on an empty backstack.
-     */
-    fun redirected(
-        destination: RedirectingDestination,
-        cleanStack: Boolean,
-    )
-
-    /**
-     * Attempts to redirect the current screen.
+     * Replaces the current destination with the original target destination saved during interception.
      *
-     * @return true if the redirect succeeded otherwise false.
+     * For example, if navigation to `DashboardDestination` was intercepted and redirected to `LoginDestination`
+     * with `saveForResume = true`, calling `redirect()` from `LoginDestination` after successful login
+     * will resume navigation to `DashboardDestination`.
+     *
+     * @return `true` if a pending redirection existed and was executed, `false` otherwise.
      */
     fun redirect(): Boolean
 
@@ -105,17 +111,21 @@ interface Destinator {
     fun isNavigationAllowed(): State<Boolean>
 
     /**
-     * A registry class that serves as a central collection point for all [NavEntryInstaller] instances.
+     * A registry class that serves as a central collection point for all [NavEntryInstaller] instances,
+     * deep link matchers, and navigation interceptors.
      *
-     * This class is managed as a singleton by Koin and automatically aggregates all registered
-     * navigation entries provided in the dependency graph, allowing the navigation system
-     * to dynamically discover and configure routes.
+     * This class can be managed as a singleton by dependency injection (e.g. Koin, Hilt) or instantiated manually,
+     * aggregating all registered navigation entries, allowing the navigation system to dynamically
+     * discover routes, deep links, and interceptors.
      *
      * @property navEntryInstallers The list of all registered navigation modules and their configurations.
+     * @property deeplinkRegistry Central deep link matcher registry.
+     * @property interceptorRegistry Central navigation interceptor registry.
      */
     class Registry(
         val navEntryInstallers: List<NavEntryInstaller>,
         val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry(),
+        val interceptorRegistry: NavigationInterceptorRegistry = NavigationInterceptorRegistry(),
     )
 
     companion object
