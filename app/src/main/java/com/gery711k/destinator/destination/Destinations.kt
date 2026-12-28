@@ -11,3 +11,10 @@ data object SecondDestination : NavKey
 
 @Serializable
 data object ThirdDestination : NavKey
+
+@Serializable
+data object ProtectedDestination : NavKey
+
+
+@Serializable
+data object RandomDestination : NavKey

@@ -47,7 +47,7 @@ interface Destinator {
         destination: NavKey,
         singleTop: Boolean = true,
         popOptions: PopOptions? = null
-    )
+    ): Boolean
 
     /**
      * Navigates one step back in the backstack or to a specific destination.
@@ -81,8 +81,9 @@ interface Destinator {
      * the interceptor before replacing the top entry.
      *
      * @param with The key representing the new destination screen.
+     * @return `true` if successfully replaced, `false` otherwise.
      */
-    fun replaceTop(with: NavKey)
+    fun replaceTop(with: NavKey): Boolean
 
     /**
      * Resets the entire navigation stack and puts [destination] on top in order.

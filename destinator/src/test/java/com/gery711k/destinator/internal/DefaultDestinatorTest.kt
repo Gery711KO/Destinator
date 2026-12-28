@@ -2,8 +2,6 @@ package com.gery711k.destinator.internal
 
 import androidx.lifecycle.Lifecycle
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.deeplink.BackStackMatchResult
-import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
 import com.gery711k.destinator.interceptor.InterceptorResult
 import com.gery711k.destinator.interceptor.NavigationInterceptorRegistry
 import com.gery711k.destinator.options.PopOptions
@@ -118,9 +116,18 @@ class DefaultDestinatorTest {
     @Test
     fun `processDeeplinkResult evaluates interceptors sequentially and redirects`() = testScope.runTest {
         val registry = NavigationInterceptorRegistry()
+        var loggedIn = false
         registry.register(
-            destination = TestProtectedDestination::class,
-            interceptor = { InterceptorResult.Redirect(destination = TestLoginDestination, saveForResume = true) },
+            destination = TestProfileDestination::class,
+            interceptor = {
+                if (loggedIn) InterceptorResult.Proceed else {
+                    loggedIn = true
+                    InterceptorResult.Redirect(
+                        destination = TestLoginDestination,
+                        removeFromBackstackAfterCompleted = true
+                    )
+                }
+            },
         )
 
         val destinator = DefaultDestinator(
@@ -136,11 +143,11 @@ class DefaultDestinatorTest {
         destinator.processDeeplinkResult(matchResult, clearStack = true)
 
         assertEquals(
-            listOf(TestHomeDestination, TestProfileDestination, TestLoginDestination),
+            listOf(TestHomeDestination, TestLoginDestination),
             destinator.backStack
         )
 
-        // Resuming from TestLoginDestination should restore TestProtectedDestination
+        // Resuming from TestLoginDestination should restore TestProfileDestination and TestProtectedDestination
         val redirected = destinator.redirect()
         assertTrue(redirected)
         assertEquals(
@@ -178,9 +185,18 @@ class DefaultDestinatorTest {
     @Test
     fun `processDeeplinkResult saves full remaining destination tail for resume on redirection`() = testScope.runTest {
         val registry = NavigationInterceptorRegistry()
+        var loggedIn = false
         registry.register(
             destination = TestProfileDestination::class,
-            interceptor = { InterceptorResult.Redirect(destination = TestLoginDestination, saveForResume = true) },
+            interceptor = {
+                if (loggedIn) InterceptorResult.Proceed else {
+                    loggedIn = true
+                    InterceptorResult.Redirect(
+                        destination = TestLoginDestination,
+                        removeFromBackstackAfterCompleted = true
+                    )
+                }
+            },
         )
 
         val destinator = DefaultDestinator(
@@ -210,11 +226,68 @@ class DefaultDestinatorTest {
     }
 
     @Test
-    fun `resetTo evaluates interceptors sequentially for multi-destination resets`() = testScope.runTest {
+    fun `redirect evaluates interceptors on resumed pending targets`() = testScope.runTest {
         val registry = NavigationInterceptorRegistry()
+        var loggedIn = false
         registry.register(
             destination = TestProfileDestination::class,
-            interceptor = { InterceptorResult.Redirect(destination = TestLoginDestination, saveForResume = true) },
+            interceptor = {
+                if (loggedIn) InterceptorResult.Proceed else {
+                    loggedIn = true
+                    InterceptorResult.Redirect(
+                        destination = TestLoginDestination,
+                        removeFromBackstackAfterCompleted = true
+                    )
+                }
+            },
+        )
+        registry.register(
+            destination = TestProtectedDestination::class,
+            interceptor = { InterceptorResult.Block },
+        )
+
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = registry,
+            coroutineScope = this,
+        )
+
+        val matchResult = createTestBackStackMatchResult(
+            listOf(TestHomeDestination, TestProfileDestination, TestProtectedDestination)
+        )
+
+        destinator.processDeeplinkResult(matchResult, clearStack = true)
+
+        assertEquals(
+            listOf(TestHomeDestination, TestLoginDestination),
+            destinator.backStack
+        )
+
+        // Resuming should run TestProfileDestination (proceeds now that loggedIn = true),
+        // then run TestProtectedDestination interceptor which blocks.
+        val redirected = destinator.redirect()
+        assertTrue(redirected)
+        assertEquals(
+            listOf(TestHomeDestination, TestProfileDestination),
+            destinator.backStack
+        )
+    }
+
+    @Test
+    fun `resetTo evaluates interceptors sequentially for multi-destination resets`() = testScope.runTest {
+        val registry = NavigationInterceptorRegistry()
+        var loggedIn = false
+        registry.register(
+            destination = TestProfileDestination::class,
+            interceptor = {
+                if (loggedIn) InterceptorResult.Proceed else {
+                    loggedIn = true
+                    InterceptorResult.Redirect(
+                        destination = TestLoginDestination,
+                        removeFromBackstackAfterCompleted = true
+                    )
+                }
+            },
         )
 
         val destinator = DefaultDestinator(
@@ -234,9 +307,18 @@ class DefaultDestinatorTest {
     @Test
     fun `saver correctly restores nested class keys pendingResumeTarget and PopOptions`() = testScope.runTest {
         val registry = NavigationInterceptorRegistry()
+        var loggedIn = false
         registry.register(
             destination = TestOuter.Inner::class,
-            interceptor = { InterceptorResult.Redirect(destination = TestLoginDestination, saveForResume = true) }
+            interceptor = {
+                if (loggedIn) InterceptorResult.Proceed else {
+                    loggedIn = true
+                    InterceptorResult.Redirect(
+                        destination = TestLoginDestination,
+                        removeFromBackstackAfterCompleted = true
+                    )
+                }
+            }
         )
 
         val destinator = DefaultDestinator(
@@ -277,12 +359,199 @@ class DefaultDestinatorTest {
         )
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun createTestBackStackMatchResult(destinations: List<NavKey>): BackStackMatchResult<NavKey, NavKey> {
-        val singleResult = object : DeepLinkMatcher.MatchResult<NavKey>(destinations.last()) {}
-        val constructor = BackStackMatchResult::class.java.declaredConstructors.first()
-        constructor.isAccessible = true
-        val backStackBuilder: (DeepLinkMatcher.MatchResult<NavKey>) -> List<NavKey> = { destinations }
-        return constructor.newInstance(singleResult, backStackBuilder) as BackStackMatchResult<NavKey, NavKey>
+    @Serializable
+    data class TestSearchDestination(val query: String) : NavKey
+
+    @Test
+    fun `PopOptions inclusive = true pops target destination`() = testScope.runTest {
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = NavigationInterceptorRegistry(),
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination, TestProfileDestination)
+        )
+        destinator.backstackEntry(TestProfileDestination)?.lifecycleState = Lifecycle.State.RESUMED
+
+        destinator.push(
+            destination = TestProtectedDestination,
+            popOptions = PopOptions(popTo = TestProfileDestination, inclusive = true)
+        )
+        destinator.backstackEntry(TestProtectedDestination)?.lifecycleState = Lifecycle.State.RESUMED
+        assertEquals(listOf(TestHomeDestination, TestProfileDestination, TestProtectedDestination), destinator.backStack)
+
+        val popped = destinator.pop()
+        assertTrue(popped)
+        assertEquals(listOf(TestHomeDestination), destinator.backStack)
+    }
+
+    @Test
+    fun `processDestinationSequence prevents duplicate consecutive destinations (singleTop)`() = testScope.runTest {
+        val registry = NavigationInterceptorRegistry()
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = registry,
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination)
+        )
+        destinator.push(TestProfileDestination)
+
+        val matchResult = createTestBackStackMatchResult(
+            listOf(TestHomeDestination, TestProfileDestination, TestProfileDestination)
+        )
+        destinator.processDeeplinkResult(matchResult, clearStack = false)
+
+        assertEquals(
+            listOf(TestHomeDestination, TestProfileDestination),
+            destinator.backStack
+        )
+    }
+
+    @Test
+    fun `going back during slow interceptor preserves back action`() = testScope.runTest {
+        val registry = NavigationInterceptorRegistry()
+        registry.register(
+            destination = TestProfileDestination::class,
+            interceptor = {
+                kotlinx.coroutines.delay(100L)
+                InterceptorResult.Proceed
+            }
+        )
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = registry,
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination)
+        )
+        destinator.push(TestProtectedDestination)
+        destinator.backstackEntry(TestProtectedDestination)?.lifecycleState = Lifecycle.State.RESUMED
+
+        // Trigger push to TestProfileDestination (slow interceptor)
+        destinator.push(TestProfileDestination)
+
+        // User goes back immediately while interceptor is delayed
+        destinator.pop()
+
+        // Wait for coroutine/delay to complete
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(
+            listOf(TestHomeDestination),
+            destinator.backStack
+        )
+    }
+
+    @Test
+    fun `saver correctly restores keys containing delimiter special characters like pipe hash`() = testScope.runTest {
+        val registry = NavigationInterceptorRegistry()
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = registry,
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination)
+        )
+
+        val searchKey = TestSearchDestination("a|#|b")
+        destinator.push(searchKey)
+
+        val saver = DefaultDestinator.saver(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = registry,
+            coroutineScope = this
+        )
+
+        val savedList = with(saver) {
+            androidx.compose.runtime.saveable.SaverScope { true }.save(destinator)
+        }
+        assertNotNull(savedList)
+
+        val restoredDestinator = saver.restore(savedList!!) as DefaultDestinator
+        assertEquals(
+            listOf(TestHomeDestination, searchKey),
+            restoredDestinator.backStack
+        )
+    }
+
+    @Test
+    fun `push returns false and drops push when target entry cannot navigate and stack size gt 1`() = testScope.runTest {
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = NavigationInterceptorRegistry(),
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination, TestProfileDestination)
+        )
+        // Make top entry un-resumed (canNavigate = false)
+        destinator.backstackEntry(TestProfileDestination)?.lifecycleState = Lifecycle.State.CREATED
+
+        val pushed = destinator.push(TestProtectedDestination)
+        assertFalse(pushed)
+        assertEquals(
+            listOf(TestHomeDestination, TestProfileDestination),
+            destinator.backStack
+        )
+    }
+
+    @Test
+    fun `replaceTop succeeds when stack has only one entry`() = testScope.runTest {
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = NavigationInterceptorRegistry(),
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination)
+        )
+
+        val replaced = destinator.replaceTop(TestProfileDestination)
+        assertTrue(replaced)
+        assertEquals(listOf(TestProfileDestination), destinator.backStack)
+    }
+
+    @Test
+    fun `replaceTop succeeds when stack has only one entry even when unresumed`() = testScope.runTest {
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = NavigationInterceptorRegistry(),
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination)
+        )
+        destinator.backstackEntry(TestHomeDestination)?.lifecycleState = Lifecycle.State.CREATED
+
+        val replaced = destinator.replaceTop(TestProfileDestination)
+        assertTrue(replaced)
+        assertEquals(listOf(TestProfileDestination), destinator.backStack)
+    }
+
+    @Test
+    fun `replaceTop with interceptor when stack has only one entry`() = testScope.runTest {
+        val registry = NavigationInterceptorRegistry()
+        registry.register(
+            destination = TestProfileDestination::class,
+            interceptor = { InterceptorResult.Proceed }
+        )
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = registry,
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination)
+        )
+
+        val replaced = destinator.replaceTop(TestProfileDestination)
+        assertTrue(replaced)
+        // Wait for coroutine in interceptor to execute
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(TestProfileDestination), destinator.backStack)
+    }
+
+    @Test
+    fun `replaceTop fails or behaves correctly when top entry cannot navigate and stack size gt 1`() = testScope.runTest {
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            interceptorRegistry = NavigationInterceptorRegistry(),
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination, TestProfileDestination)
+        )
+        destinator.backstackEntry(TestProfileDestination)?.lifecycleState = Lifecycle.State.CREATED
+
+        val replaced = destinator.replaceTop(TestProtectedDestination)
+        assertFalse(replaced)
+        assertEquals(listOf(TestHomeDestination, TestProfileDestination), destinator.backStack)
     }
 }
