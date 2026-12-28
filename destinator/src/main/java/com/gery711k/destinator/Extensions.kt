@@ -2,7 +2,6 @@ package com.gery711k.destinator
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
 import androidx.navigation3.runtime.metadata
@@ -11,9 +10,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.entry.NavEntryScope
 import com.gery711k.destinator.interceptor.NavigationInterceptor
-import com.gery711k.destinator.internal.metadatakey.NavArgKey
 import com.gery711k.destinator.internal.registry.NavEntryInstallerImpl
-import com.gery711k.destinator.internal.registry.NavEntryScopeImpl
 import com.gery711k.destinator.transition.Transition
 import kotlin.reflect.KClass
 
@@ -59,31 +56,11 @@ fun <T : NavKey> Destinator.Companion.navEntryInstaller(
     content: @Composable NavEntryScope.(T) -> Unit
 ): NavEntryInstaller {
     return NavEntryInstallerImpl(
+        clazz = clazz,
         interceptor = intercept,
-        entry = { navigator, registry ->
-            registry.deeplinkRegistry.register(*deeplinkMatcher)
-            registry.interceptorRegistry.register(
-                destination = clazz,
-                interceptor = intercept
-            )
-            addEntryProvider(
-                clazz = clazz,
-                metadata = { key ->
-                    metadata(key) + metadata {
-                        put(NavArgKey, key)
-                    }
-                },
-                content = { args ->
-                    val scope = remember(navigator) {
-                        NavEntryScopeImpl(navigator)
-                    }.apply {
-                        isNavigationInterceptionInProgress =
-                            registry.interceptorRegistry.isIntercepting
-                    }
-                    content(scope,args)
-                }
-            )
-        }
+        deeplinkMatchers = deeplinkMatcher.toList(),
+        metadata = metadata,
+        content = content
     )
 }
 

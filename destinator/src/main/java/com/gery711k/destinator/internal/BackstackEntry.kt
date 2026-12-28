@@ -10,7 +10,7 @@ import com.gery711k.destinator.internal.options.NavigationOption
 
 internal data class BackstackEntry<T : NavKey>(
     val key: T,
-    val pendingResumeTarget: NavKey? = null,
+    val pendingResumeTarget: List<NavKey>? = null,
     internal val navigationOptions: List<NavigationOption> = listOf(NavigationOption.SingleTop),
 ) {
 

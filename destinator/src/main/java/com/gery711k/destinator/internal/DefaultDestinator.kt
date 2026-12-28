@@ -26,13 +26,16 @@ internal class DefaultDestinator(
     val startDestination: NavKey,
     val interceptorRegistry: NavigationInterceptorRegistry,
     val coroutineScope: CoroutineScope,
-    initialStack: List<NavKey>? = null
+    initialStack: List<NavKey>? = null,
+    initialEntries: List<BackstackEntry<NavKey>>? = null
 ) : Destinator {
 
     private val navMutex = Mutex()
 
     private val _backStack = mutableStateListOf<BackstackEntry<NavKey>>().apply {
-        if (!initialStack.isNullOrEmpty()) {
+        if (!initialEntries.isNullOrEmpty()) {
+            addAll(initialEntries)
+        } else if (!initialStack.isNullOrEmpty()) {
             addAll(initialStack.map { BackstackEntry(key = it) })
         } else {
             add(BackstackEntry(key = startDestination))
@@ -61,6 +64,7 @@ internal class DefaultDestinator(
     }
 
     override fun pop(): Boolean {
+        if (_backStack.size <= 1) return false
         val backEntry = _backStack.lastOrNull() ?: return false
         if (!backEntry.canNavigate) return false
 
@@ -70,13 +74,18 @@ internal class DefaultDestinator(
             .firstOrNull()
 
         if (popOptions != null) {
-            val targetIndex = backStack.indexOfLast { it == popOptions.to }
+            val targetIndex = _backStack.indexOfLast { it.key == popOptions.to }
             if (targetIndex != -1) {
-                val list = _backStack.subList(0, targetIndex)
-                _backStack.removeAll(_backStack - list.toSet())
-            }
-
-            if (backEntry.navigationOptions.contains(NavigationOption.Inclusive)) {
+                val inclusive = backEntry.navigationOptions.contains(NavigationOption.Inclusive)
+                val keepIndex = if (inclusive) targetIndex else targetIndex + 1
+                if (keepIndex in 1.._backStack.size) {
+                    val keepList = _backStack.subList(0, keepIndex).toList()
+                    _backStack.clear()
+                    _backStack.addAll(keepList)
+                } else {
+                    return false
+                }
+            } else {
                 _backStack.removeLastOrNull()
             }
         } else {
@@ -90,29 +99,22 @@ internal class DefaultDestinator(
         toDestination: NavKey,
         inclusive: Boolean
     ): Boolean {
+        if (_backStack.size <= 1) return false
         val backEntry = _backStack.lastOrNull() ?: return false
         if (!backEntry.canNavigate) return false
 
-        val options = listOfNotNull(
-            NavigationOption.Inclusive.takeIf { inclusive }
-        )
-
-        val targetEntry = _backStack.find { it.key == toDestination }
-        if (targetEntry != null) {
-            val targetIndex = backStack.indexOfLast { it == targetEntry.key }
-            if (targetIndex != -1) {
-                val list = _backStack.subList(0, targetIndex)
-                _backStack.removeAll(_backStack - list.toSet())
+        val targetIndex = _backStack.indexOfLast { it.key == toDestination }
+        if (targetIndex != -1) {
+            val keepIndex = if (inclusive) targetIndex else targetIndex + 1
+            if (keepIndex in 1.._backStack.size) {
+                val keepList = _backStack.subList(0, keepIndex).toList()
+                _backStack.clear()
+                _backStack.addAll(keepList)
+                return true
             }
-        } else {
-            return false
         }
 
-        if (options.contains(NavigationOption.Inclusive)) {
-            _backStack.removeLastOrNull()
-        }
-
-        return true
+        return false
     }
 
     override fun replaceTop(with: NavKey) {
@@ -130,9 +132,10 @@ internal class DefaultDestinator(
     }
 
     override fun resetTo(vararg destination: NavKey) {
-        val target = destination.lastOrNull() ?: return
+        val destList = destination.toList()
+        if (destList.isEmpty()) return
 
-        if (!interceptorRegistry.shouldIntercept(target)) {
+        if (destList.none { interceptorRegistry.shouldIntercept(it) }) {
             performResetTo(*destination)
             return
         }
@@ -140,16 +143,10 @@ internal class DefaultDestinator(
         coroutineScope.launch {
             if (navMutex.isLocked) return@launch
             navMutex.withLock {
-                when (val result = interceptorRegistry.intercept(target)) {
-                    is InterceptorResult.Proceed -> performResetTo(*destination)
-                    is InterceptorResult.Redirect -> handleRedirectResult(
-                        originalTarget = target,
-                        result = result,
-                        isReplace = false
-                    )
-
-                    is InterceptorResult.Block -> return@withLock
-                }
+                processDestinationSequence(
+                    destinations = destList,
+                    clearStack = true
+                )
             }
         }
     }
@@ -160,9 +157,10 @@ internal class DefaultDestinator(
 
     override fun redirect(): Boolean {
         val backEntry = _backStack.lastOrNull() ?: return false
-        val pendingTarget = backEntry.pendingResumeTarget ?: return false
+        val pendingTargets = backEntry.pendingResumeTarget ?: return false
 
-        performReplaceTop(with = pendingTarget, pendingResumeTarget = null)
+        _backStack.removeLastOrNull()
+        _backStack.addAll(pendingTargets.map { BackstackEntry(key = it) })
         return true
     }
 
@@ -176,26 +174,80 @@ internal class DefaultDestinator(
             listOf(matchResult.key)
         }
 
-        if (clearStack) {
-            _backStack.clear()
-            _backStack.addAll(
-                resultList.map {
-                    BackstackEntry(key = it)
-                }
-            )
-        } else {
-            resultList.forEach {
-                performPush(
-                    destination = it,
-                    singleTop = true,
-                    popOptions = null
+        coroutineScope.launch {
+            if (navMutex.isLocked) return@launch
+            navMutex.withLock {
+                processDestinationSequence(
+                    destinations = resultList,
+                    clearStack = clearStack
                 )
             }
         }
     }
 
+    private suspend fun processDestinationSequence(
+        destinations: List<NavKey>,
+        clearStack: Boolean
+    ) {
+        if (destinations.isEmpty()) return
+
+        val stagedEntries = if (clearStack) {
+            mutableListOf<BackstackEntry<NavKey>>()
+        } else {
+            _backStack.toMutableList()
+        }
+
+        for (i in destinations.indices) {
+            val dest = destinations[i]
+
+            if (!interceptorRegistry.shouldIntercept(dest)) {
+                stagedEntries.add(BackstackEntry(key = dest))
+                continue
+            }
+
+            when (val result = interceptorRegistry.intercept(dest)) {
+                is InterceptorResult.Proceed -> {
+                    stagedEntries.add(BackstackEntry(key = dest))
+                }
+
+                is InterceptorResult.Redirect -> {
+                    val pendingTargets = if (result.saveForResume) {
+                        destinations.subList(i, destinations.size)
+                    } else null
+
+                    _backStack.clear()
+                    if (!result.cleanStack) {
+                        _backStack.addAll(stagedEntries)
+                    }
+                    _backStack.add(
+                        BackstackEntry(
+                            key = result.destination,
+                            pendingResumeTarget = pendingTargets
+                        )
+                    )
+                    return
+                }
+
+                is InterceptorResult.Block -> {
+                    if (!clearStack && stagedEntries.isNotEmpty()) {
+                        _backStack.clear()
+                        _backStack.addAll(stagedEntries)
+                    }
+                    return
+                }
+            }
+        }
+
+        if (stagedEntries.isEmpty()) {
+            stagedEntries.add(BackstackEntry(key = startDestination))
+        }
+
+        _backStack.clear()
+        _backStack.addAll(stagedEntries)
+    }
+
     internal fun backstackEntry(entry: NavKey) =
-        _backStack.find { it.key == entry }
+        _backStack.findLast { it.key == entry }
 
     private fun handleRedirectResult(
         originalTarget: NavKey,
@@ -211,7 +263,7 @@ internal class DefaultDestinator(
             return
         }
 
-        val pendingTarget = if (result.saveForResume) originalTarget else null
+        val pendingTarget = if (result.saveForResume) listOf(originalTarget) else null
         if (result.cleanStack) {
             _backStack.clear()
             _backStack.add(
@@ -239,7 +291,7 @@ internal class DefaultDestinator(
         destination: NavKey,
         singleTop: Boolean,
         popOptions: PopOptions?,
-        pendingResumeTarget: NavKey? = null
+        pendingResumeTarget: List<NavKey>? = null
     ) {
         val currentEntry = _backStack.lastOrNull()
         val options = listOfNotNull(
@@ -250,7 +302,7 @@ internal class DefaultDestinator(
         )
         if (singleTop && currentEntry?.key == destination) return
 
-        if (currentEntry?.canNavigate == true || _backStack.isEmpty()) {
+        if (currentEntry?.canNavigate == true || _backStack.size <= 1 || _backStack.isEmpty()) {
             _backStack.add(
                 BackstackEntry(
                     key = destination,
@@ -271,7 +323,7 @@ internal class DefaultDestinator(
 
     private fun performReplaceTop(
         with: NavKey,
-        pendingResumeTarget: NavKey? = null
+        pendingResumeTarget: List<NavKey>? = null
     ) {
         _backStack.removeLastOrNull()
         _backStack.add(
@@ -311,26 +363,73 @@ internal class DefaultDestinator(
             coroutineScope: CoroutineScope,
         ) = listSaver<Destinator, Any>(
             save = { destinator ->
-                destinator.backStack.map { key ->
-                    val clazz = key::class.qualifiedName ?: ""
-                    val json = Json.encodeToString(serializer(key::class.java), key)
-                    "$clazz::$json"
-                }
+                val defaultDestinator = destinator as? DefaultDestinator
+                defaultDestinator?._backStack?.map { entry ->
+                    val keyClass = entry.key::class.java.name
+                    val keyJson = Json.encodeToString(serializer(entry.key::class.java), entry.key)
+
+                    val pendingTargets = entry.pendingResumeTarget?.map { target ->
+                        val targetClass = target::class.java.name
+                        val targetJson = Json.encodeToString(serializer(target::class.java), target)
+                        "$targetClass::$targetJson"
+                    }?.joinToString("||") ?: ""
+
+                    val popOptions = entry.navigationOptions.filterIsInstance<NavigationOption.PopDestination>().firstOrNull()
+                    val popToClass = popOptions?.to?.let { it::class.java.name } ?: ""
+                    val popToJson = popOptions?.to?.let { Json.encodeToString(serializer(it::class.java), it) } ?: ""
+                    val isInclusive = entry.navigationOptions.contains(NavigationOption.Inclusive)
+
+                    "$keyClass|#|$keyJson|#|$pendingTargets|#|$popToClass|#|$popToJson|#|$isInclusive"
+                } ?: emptyList()
             },
             restore = { savedList ->
-                val restoredKeys = savedList.mapNotNull { rawItem ->
+                val restoredEntries = savedList.mapNotNull { rawItem ->
                     runCatching {
                         val item = rawItem as String
-                        val splitIndex = item.indexOf("::")
-                        val className = item.substring(0, splitIndex)
-                        val json = item.substring(splitIndex + 2)
-                        val clazz = Class.forName(className)
-                        Json.decodeFromString(serializer(clazz), json) as NavKey
+                        val parts = item.split("|#|")
+                        if (parts.size < 6) return@mapNotNull null
+
+                        val keyClass = Class.forName(parts[0])
+                        val key = Json.decodeFromString(serializer(keyClass), parts[1]) as NavKey
+
+                        val pendingTargetsRaw = parts[2]
+                        val pendingTargets = if (pendingTargetsRaw.isNotEmpty()) {
+                            pendingTargetsRaw.split("||").mapNotNull { targetItem ->
+                                runCatching {
+                                    val splitIndex = targetItem.indexOf("::")
+                                    val tClass = Class.forName(targetItem.substring(0, splitIndex))
+                                    val tJson = targetItem.substring(splitIndex + 2)
+                                    Json.decodeFromString(serializer(tClass), tJson) as NavKey
+                                }.getOrNull()
+                            }
+                        } else null
+
+                        val popToClassStr = parts[3]
+                        val popToJsonStr = parts[4]
+                        val isInclusive = parts[5].toBoolean()
+
+                        val options = mutableListOf<NavigationOption>(NavigationOption.SingleTop)
+                        if (popToClassStr.isNotEmpty() && popToJsonStr.isNotEmpty()) {
+                            val popToClass = Class.forName(popToClassStr)
+                            val popToKey = Json.decodeFromString(serializer(popToClass), popToJsonStr) as NavKey
+                            options.add(NavigationOption.PopDestination(to = popToKey, inclusive = isInclusive))
+                            if (isInclusive) {
+                                options.add(NavigationOption.Inclusive)
+                            }
+                        }
+
+                        BackstackEntry(
+                            key = key,
+                            pendingResumeTarget = pendingTargets,
+                            navigationOptions = options
+                        )
                     }.getOrNull()
                 }
+
                 DefaultDestinator(
                     startDestination = startDestination,
-                    initialStack = restoredKeys.takeIf { it.isNotEmpty() },
+                    initialStack = restoredEntries.map { it.key }.takeIf { it.isNotEmpty() },
+                    initialEntries = restoredEntries.takeIf { it.isNotEmpty() },
                     interceptorRegistry = interceptorRegistry,
                     coroutineScope = coroutineScope
                 )

@@ -18,6 +18,10 @@ moduleSetup {
     setupNavigation3()
 }
 
+dependencies {
+    testImplementation(libs.bundles.test)
+}
+
 android {
     publishing {
         singleVariant("release") {

@@ -137,7 +137,13 @@ interface Destinator {
         val navEntryInstallers: List<NavEntryInstaller>,
         val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry(),
         val interceptorRegistry: NavigationInterceptorRegistry = NavigationInterceptorRegistry(),
-    )
+    ) {
+        init {
+            navEntryInstallers.forEach { installer ->
+                installer.register(this)
+            }
+        }
+    }
 
     companion object
 }

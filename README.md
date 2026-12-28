@@ -46,7 +46,7 @@ Destinator is hosted on **MavenCentral**.
 
 ### Prerequisites
 - Android Studio Ladybug / Koala or newer
-- JDK 17 or higher
+- JDK 11 or higher
 - Jetpack Compose & Jetpack Navigation 3 (`androidx.navigation3`)
 
 ---
