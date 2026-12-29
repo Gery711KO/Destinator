@@ -5,9 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.deeplink.BackStackMatchResult
@@ -441,8 +439,8 @@ internal class DefaultDestinator(
                         val targetClass = target::class.java.name
                         val targetJson = Json.encodeToString(serializer(target::class.java), target)
                         listOf(targetClass, targetJson)
-                    } ?: emptyList<List<String>>()
-                    val pendingRedirectClear = entry.pendingRedirectClear == true
+                    } ?: emptyList()
+                    val pendingRedirectClear = entry.pendingRedirectClear
                     val popOptions = entry.navigationOptions.filterIsInstance<NavigationOption.PopDestination>().firstOrNull()
                     val popToClass = popOptions?.to?.let { it::class.java.name } ?: ""
                     val popToJson = popOptions?.to?.let { Json.encodeToString(serializer(it::class.java), it) } ?: ""
@@ -485,7 +483,7 @@ internal class DefaultDestinator(
                         BackstackEntry(
                             key = key,
                             pendingResumeTarget = pendingTargets,
-                            pendingRedirectClear = pendingRedirectClear.takeIf { it },
+                            pendingRedirectClear = pendingRedirectClear,
                             navigationOptions = options
                         )
                     }.getOrNull()

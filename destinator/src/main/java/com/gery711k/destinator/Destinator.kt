@@ -140,11 +140,11 @@ interface Destinator {
      * @property deeplinkRegistry Central deep link matcher registry.
      * @property interceptorRegistry Central navigation interceptor registry.
      */
-    class Registry(
-        val navEntryInstallers: List<NavEntryInstaller>,
-        val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry(),
-        val interceptorRegistry: NavigationInterceptorRegistry = NavigationInterceptorRegistry(),
-    ) {
+    class Registry(val navEntryInstallers: List<NavEntryInstaller>) {
+
+        val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry()
+        val interceptorRegistry: NavigationInterceptorRegistry = NavigationInterceptorRegistry()
+
         init {
             navEntryInstallers.forEach { installer ->
                 installer.register(this)

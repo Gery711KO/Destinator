@@ -57,6 +57,10 @@ internal fun Project.configureAndroidEarly(
         if(commonExtension is LibraryExtension) {
             with (commonExtension) {
                 defaultConfig {
+                    aarMetadata {
+                        minCompileSdk = projectConfigs.minCompileSdk
+                    }
+
                     buildConfigField(
                         type = "String",
                         name = "VERSION_NAME",

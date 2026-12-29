@@ -1,12 +1,10 @@
 package extensions.gradle
 
-import androidx.room.gradle.RoomExtension
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.LibraryExtension
 import extensions.config.libs
 import extensions.config.projectConfigs
 import org.gradle.api.Project
-import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.findByType
 import org.gradle.kotlin.dsl.getByType
@@ -40,30 +38,12 @@ fun Project.setupCompose() {
 
     dependencies {
         "implementation"(libs.bundles.compose)
-        "implementation"(libs.coil.compose)
-        "implementation"(libs.coil.network)
     }
 }
 
 fun Project.setupNavigation3() {
     dependencies {
-        "implementation"(libs.bundles.navigation3)
-    }
-}
-
-fun Project.setupRoom() {
-    pluginManager.apply("androidx.room")
-    pluginManager.apply("com.google.devtools.ksp")
-
-    extensions.configure<RoomExtension> {
-        // The directory where schemas should be stored.
-        schemaDirectory("$projectDir/schemas")
-    }
-
-    dependencies {
-        "implementation"(libs.androidx.room.runtime)
-        "implementation"(libs.androidx.room.ktx)
-        "ksp"(libs.androidx.room.compiler)
+        "api"(libs.bundles.navigation3)
     }
 }
 

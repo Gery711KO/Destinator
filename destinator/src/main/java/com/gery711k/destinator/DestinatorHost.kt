@@ -5,6 +5,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SizeTransform
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withCompositionLocal
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -71,7 +72,9 @@ fun DestinatorHost(
                     rememberSavedStateHandleArgsNavEntryDecorator(),
                     rememberScreenLifecycleStateNavEntryDecorator(destinator as DefaultDestinator)
                 ),
-                sceneStrategies = listOf(BottomSheetSceneStrategy()).plus(sceneStrategies),
+                sceneStrategies = listOf(
+                    remember { BottomSheetSceneStrategy() }
+                ).plus(sceneStrategies),
                 sizeTransform = sizeTransform,
                 transitionSpec = transitionSpec,
                 popTransitionSpec = popTransitionSpec,

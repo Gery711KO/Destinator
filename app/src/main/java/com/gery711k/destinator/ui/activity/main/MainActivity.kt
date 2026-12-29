@@ -5,11 +5,13 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withCompositionLocal
+import androidx.compose.ui.graphics.Color
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.gery711k.destinator.Destinator
 import com.gery711k.destinator.DestinatorHost
@@ -53,7 +55,9 @@ class MainActivity : AppCompatActivity() {
     @Composable
     private fun MainContent(navigator: Destinator) {
         MaterialTheme {
-            withCompositionLocal(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            withCompositionLocal(
+                LocalContentColor provides if (isSystemInDarkTheme()) Color.White else Color.Black
+            ) {
                 DestinatorHost(
                     destinator = navigator,
                     registry = registry,

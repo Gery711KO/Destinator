@@ -1,6 +1,6 @@
 package com.gery711k.destinator.di
 
-import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.gery711k.destinator.Destinator
@@ -33,6 +34,7 @@ import com.gery711k.destinator.destination.ThirdDestination
 import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.interceptor.InterceptorResult
 import com.gery711k.destinator.navEntryInstaller
+import com.gery711k.destinator.strategy.BottomSheetSceneStrategy
 import com.gery711k.destinator.transition
 import com.gery711k.destinator.transition.SlideInOutTransition
 import kotlinx.coroutines.delay
@@ -78,7 +80,7 @@ class NavigationModule {
                 }
             ) {
                 Text("Push ThirdDestination (Intercepted)")
-                CapturedAnimatedVisibility(
+                AnimatedVisibility(
                     modifier = Modifier.padding(start = 8.dp),
                     visible = isNavigationInterceptionInProgress
                 ) {
@@ -151,7 +153,7 @@ class NavigationModule {
                 }
             ) {
                 Text("Login & Resume Sequence (navigator.redirect())")
-                CapturedAnimatedVisibility(
+                AnimatedVisibility(
                     modifier = Modifier.padding(start = 8.dp),
                     visible = isNavigationInterceptionInProgress
                 ) {
@@ -252,7 +254,9 @@ class NavigationModule {
 
     @Singleton
     @Qualifier(RandomDestination::class)
-    fun provideRandomDestinationInstaller() = Destinator.navEntryInstaller<RandomDestination> {
+    fun provideRandomDestinationInstaller() = Destinator.navEntryInstaller<RandomDestination>(
+        metadata = { BottomSheetSceneStrategy.bottomSheet() }
+    ) {
         ScreenContainer(
             title = "Random Destination",
             backStack = navigator.backStack
@@ -279,7 +283,7 @@ class NavigationModule {
 @Composable
 private fun ScreenContainer(
     title: String,
-    backStack: List<androidx.navigation3.runtime.NavKey>,
+    backStack: List<NavKey>,
     content: @Composable () -> Unit
 ) {
     Column(

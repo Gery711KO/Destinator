@@ -47,6 +47,7 @@ Destinator is hosted on **MavenCentral**.
 ### Prerequisites
 - Android Studio Ladybug / Koala or newer
 - JDK 11 or higher
+- Kotlin 2.0.21 or higher
 - Jetpack Compose & Jetpack Navigation 3 (`androidx.navigation3`)
 
 ---
@@ -345,7 +346,10 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             // Automatically preserves backstack state across process death & config changes
-            val destinator = rememberDestinator(startDestination = FirstDestination, registry = registry)
+            val destinator = rememberDestinator(
+                startDestination = FirstDestination, 
+                registry = registry
+            )
 
             // Automatically resolves and handles deep links (cold start & hot start)
             deeplinkResolver.ResolvePendingDeeplink(destinator)
@@ -353,7 +357,7 @@ class MainActivity : AppCompatActivity() {
             MaterialTheme {
                 DestinatorHost(
                     destinator = destinator,
-                    registry = registry
+                    registry = registry,
                 )
             }
         }
@@ -461,7 +465,7 @@ Perform conditional, asynchronous, or redirected navigation by passing an `inter
 #### How It Works
 - **`intercept` in `navEntryInstaller`**: Implement a `NavigationInterceptor` returning an `InterceptorResult`.
 - **`InterceptorResult.Proceed`**: Allows navigation to proceed normally.
-- **`InterceptorResult.Redirect(destination, removeFromBackstackAfterCompleted)`**: Automatically redirects to `destination` (e.g. `SecondDestination`). `Destinator` remembers the original target, so calling `navigator.redirect()` from the redirected screen completes the flow and resumes navigation. If `removeFromBackstackAfterCompleted` is `true`, the redirected screen is then removed from the backstack.
+- **`InterceptorResult.Redirect(destination = LoginScreen, removeFromBackstackAfterCompleted = true)`**: Automatically redirects to `destination` (e.g. `LoginScreen`). `Destinator` remembers the original target so calling `navigator.redirect()` from the redirected screen completes the flow and resumes navigation.
 - **`InterceptorResult.Block`**: Cancels navigation, leaving the backstack unchanged.
 - **`navigator.redirect()`**: Executed from the redirected screen (e.g. after successful auth/processing), it completes the redirection flow back to the target screen. The interceptor is evaluated again; if it still redirects to the same screen or blocks, the redirected screen stays open.
 - **`isNavigationInterceptionInProgress`**: Observable boolean state available in `NavEntryScope` indicating when an asynchronous interceptor check is actively running (useful for showing loading spinners in UI).
@@ -469,7 +473,7 @@ Perform conditional, asynchronous, or redirected navigation by passing an `inter
 #### Example: Interceptor with Async Delay & Loading State
 ```kotlin
 @Singleton
-@Qualifier(ThirdDestination::class)
+@Qualifier(CheckoutDestination::class)
 fun checkoutScreen(
     isLoggedInUseCase: IsLoggedInUseCase
 ) = Destinator.navEntryInstaller<CheckoutDestination>(
@@ -480,8 +484,13 @@ fun checkoutScreen(
         if (isLoggedIn) {
             InterceptorResult.Proceed
         } else {
+            /** 
+              * Navigate to LoginDestination
+              * Removes LoginDestination from the backstack after calling `Navigator.redirect()`
+              * on the login screen and completes the redirection.
+              */
             InterceptorResult.Redirect(
-                destination = SecondDestination,
+                destination = LoginDestination,
                 removeFromBackstackAfterCompleted = true
             )
         }

@@ -484,8 +484,7 @@ class DefaultDestinatorTest {
         // Make top entry un-resumed (canNavigate = false)
         destinator.backstackEntry(TestProfileDestination)?.lifecycleState = Lifecycle.State.CREATED
 
-        val pushed = destinator.push(TestProtectedDestination)
-        assertFalse(pushed)
+        destinator.push(TestProtectedDestination)
         assertEquals(
             listOf(TestHomeDestination, TestProfileDestination),
             destinator.backStack
@@ -501,8 +500,7 @@ class DefaultDestinatorTest {
             initialStack = listOf(TestHomeDestination)
         )
 
-        val replaced = destinator.replaceTop(TestProfileDestination)
-        assertTrue(replaced)
+        destinator.replaceTop(TestProfileDestination)
         assertEquals(listOf(TestProfileDestination), destinator.backStack)
     }
 
@@ -516,8 +514,7 @@ class DefaultDestinatorTest {
         )
         destinator.backstackEntry(TestHomeDestination)?.lifecycleState = Lifecycle.State.CREATED
 
-        val replaced = destinator.replaceTop(TestProfileDestination)
-        assertTrue(replaced)
+        destinator.replaceTop(TestProfileDestination)
         assertEquals(listOf(TestProfileDestination), destinator.backStack)
     }
 
@@ -535,8 +532,7 @@ class DefaultDestinatorTest {
             initialStack = listOf(TestHomeDestination)
         )
 
-        val replaced = destinator.replaceTop(TestProfileDestination)
-        assertTrue(replaced)
+        destinator.replaceTop(TestProfileDestination)
         // Wait for coroutine in interceptor to execute
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf(TestProfileDestination), destinator.backStack)
@@ -552,8 +548,8 @@ class DefaultDestinatorTest {
         )
         destinator.backstackEntry(TestProfileDestination)?.lifecycleState = Lifecycle.State.CREATED
 
-        val replaced = destinator.replaceTop(TestProtectedDestination)
-        assertFalse(replaced)
+        destinator.replaceTop(TestProtectedDestination)
+
         assertEquals(listOf(TestHomeDestination, TestProfileDestination), destinator.backStack)
     }
 

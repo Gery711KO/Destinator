@@ -3,12 +3,15 @@ package com.gery711k.destinator.internal.scene
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.OverlayScene
+import timber.log.Timber
 
 /**
  *  An [OverlayScene] that renders an [entry] within a [ModalBottomSheet].
@@ -24,28 +27,19 @@ internal data class BottomSheetScene<T : Any>(
 
     override val entries: List<NavEntry<T>> = listOf(entry)
 
-    lateinit var sheetState: SheetState
-
     override val content: @Composable (() -> Unit) = {
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(
-                SheetValue.Hidden,
-                SheetValue.Expanded
-            )
-        )
+        val lifecycleOwner = rememberLifecycleOwner()
+        val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
         ModalBottomSheet(
             onDismissRequest = onBack,
             properties = modalBottomSheetProperties,
-            sheetState = sheetState,
+            sheetState = state,
             containerColor = MaterialTheme.colorScheme.background
         ) {
-            entry.Content()
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                entry.Content()
+            }
         }
-    }
-
-    override suspend fun onRemove() {
-        sheetState.hide()
     }
 }
