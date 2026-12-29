@@ -10,6 +10,11 @@ import com.gery711k.destinator.interceptor.NavigationInterceptor
  */
 interface NavEntryInstaller {
     /**
+     * Registers deep link matchers and navigation interceptors into the given [registry].
+     */
+    fun register(registry: Destinator.Registry)
+
+    /**
      * Installs navigation entries into the given [scope].
      *
      * @param navigator The [Destinator] instance controlling navigation operations.

@@ -17,14 +17,12 @@ sealed interface InterceptorResult {
      * Redirects navigation to [destination] instead of the original target destination.
      *
      * @property destination The fallback target destination to navigate to.
-     * @property cleanStack If `true`, clears the current backstack before navigating to [destination].
-     * @property saveForResume If `true`, creates a redirection flow where completing [destination]
-     * can resume navigation to the original target destination by calling [Destinator.redirect].
+     * @property removeFromBackstackAfterCompleted If `true`, removes the [destination] from the backstack after [Destinator.redirect]
+     * otherwise leaves it on the backstack.
      */
     data class Redirect(
         val destination: NavKey,
-        val cleanStack: Boolean = false,
-        val saveForResume: Boolean = true
+        val removeFromBackstackAfterCompleted: Boolean,
     ) : InterceptorResult
 
     /**

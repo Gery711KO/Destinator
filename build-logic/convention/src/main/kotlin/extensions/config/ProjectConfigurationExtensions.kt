@@ -23,6 +23,7 @@ val Project.projectConfigs: ProjectConfiguration
             namespace = getVersion("namespace"),
             minSdk = getVersion("minSdk").toInt(),
             targetSdk = getVersion("targetSdk").toInt(),
+            minCompileSdk = getVersion("minCompileSdk").toInt(),
             compileSdk = CompileSdkVersion(
                 major = getVersion("compileSdk").toInt(),
                 minor = getVersion("compileSdkMinor").toInt()

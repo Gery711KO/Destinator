@@ -15,7 +15,6 @@ class AndroidLibraryConventionPlugin : AndroidBaseConventionPlugin() {
         target.run {
             pluginManager.apply {
                 apply("com.android.library")
-                apply("carbros.android.koin")
                 apply("carbros.android.secrets")
             }
 
