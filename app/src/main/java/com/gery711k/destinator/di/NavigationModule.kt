@@ -29,6 +29,7 @@ import com.gery711k.destinator.deeplink.DeeplinkResolver
 import com.gery711k.destinator.destination.FirstDestination
 import com.gery711k.destinator.destination.ProtectedDestination
 import com.gery711k.destinator.destination.RandomDestination
+import com.gery711k.destinator.destination.RandomDestination2
 import com.gery711k.destinator.destination.SecondDestination
 import com.gery711k.destinator.destination.ThirdDestination
 import com.gery711k.destinator.entry.NavEntryInstaller
@@ -96,10 +97,10 @@ class NavigationModule {
             Button(
                 onClick = {
                     isUserLoggedIn = false
-                    navigator.resetTo(FirstDestination, RandomDestination, ThirdDestination, ProtectedDestination)
+                    navigator.resetTo(FirstDestination, ThirdDestination, RandomDestination)
                 }
             ) {
-                Text("Test Sequence: Reset [First, Random, Third, Protected]")
+                Text("Test Sequence: Reset [First, Third, Protected, Random]")
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -263,6 +264,42 @@ class NavigationModule {
         ) {
             Text(
                 text = "Successfully Reached Random Destination!",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+
+            Button(
+                onClick = {
+                    if (!navigator.pop(toDestination = FirstDestination, inclusive = false)) {
+                        navigator.resetTo(FirstDestination)
+                    }
+                }
+            ) {
+                Text("Pop Back to Home")
+            }
+
+            Button(
+                onClick = {
+                    navigator.replaceTop(ProtectedDestination)
+                }
+            ) {
+                Text("Push ProtectedDestination")
+            }
+        }
+    }
+
+
+    @Singleton
+    @Qualifier(RandomDestination2::class)
+    fun provideRandomDestination2Installer() = Destinator.navEntryInstaller<RandomDestination2>(
+        metadata = { BottomSheetSceneStrategy.bottomSheet() }
+    ) {
+        ScreenContainer(
+            title = "Random Destination 2",
+            backStack = navigator.backStack
+        ) {
+            Text(
+                text = "Successfully Reached Random Destination 2!",
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(bottom = 16.dp)
             )

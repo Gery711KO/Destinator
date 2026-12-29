@@ -32,15 +32,15 @@ fun rememberDestinator(
         registry,
         saver = DefaultDestinator.saver(
             startDestination = startDestination,
-            interceptorRegistry = registry.interceptorRegistry,
             coroutineScope = scope,
+            registry = registry,
             onRootPop = { rootPopAction() }
         )
     ) {
         DefaultDestinator(
             startDestination = startDestination,
-            interceptorRegistry = registry.interceptorRegistry,
             coroutineScope = scope,
+            registry = registry,
             onRootPop = { rootPopAction() }
         )
     }

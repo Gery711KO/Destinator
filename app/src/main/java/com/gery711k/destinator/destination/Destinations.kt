@@ -17,3 +17,6 @@ data object ProtectedDestination : NavKey
 
 @Serializable
 data object RandomDestination : NavKey
+
+@Serializable
+data object RandomDestination2 : NavKey

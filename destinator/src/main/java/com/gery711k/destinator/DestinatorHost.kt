@@ -73,7 +73,7 @@ fun DestinatorHost(
                     rememberScreenLifecycleStateNavEntryDecorator(destinator as DefaultDestinator)
                 ),
                 sceneStrategies = listOf(
-                    remember { BottomSheetSceneStrategy() }
+                    remember { BottomSheetSceneStrategy(destinator) }
                 ).plus(sceneStrategies),
                 sizeTransform = sizeTransform,
                 transitionSpec = transitionSpec,

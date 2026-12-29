@@ -1,11 +1,10 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.4.20"
-kotlinRuntime = "2.2.0"
 coroutines = "1.11.0"
 appcompat = "1.8.0"
-lifecycle = "2.10.0"
-ktxCore = "1.18.0"
+lifecycle = "2.11.1"
+ktxCore = "1.20.0"
 material = "1.14.0"
 koin = "4.2.2"
 koin-plugin = "1.2.4"
@@ -21,7 +20,7 @@ ksp = "2.3.7"
 splashscreen = "1.2.0"
 
 navigation3Core = "1.2.2"
-navigation3ViewModel = "2.10.0"
+navigation3ViewModel = "2.11.1"
 
 activityCompose = "1.13.1"
 composeBom = "2026.09.00"
@@ -58,7 +57,6 @@ androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecy
 google-material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
-kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlinRuntime" }
 
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-core-viewmodel = { module = "io.insert-koin:koin-core-viewmodel", version.ref = "koin" }

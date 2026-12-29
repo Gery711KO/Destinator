@@ -10,8 +10,10 @@ import androidx.navigation3.runtime.metadata
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
-import com.gery711k.destinator.internal.metadatakey.NavArgKey
+import com.gery711k.destinator.Destinator
+import com.gery711k.destinator.internal.DefaultDestinator
 import com.gery711k.destinator.internal.scene.BottomSheetScene
+import com.gery711k.destinator.utils.getNavKey
 
 /**
  * A [SceneStrategy] that displays entries that have added [bottomSheet] to their [NavEntry.metadata]
@@ -19,7 +21,9 @@ import com.gery711k.destinator.internal.scene.BottomSheetScene
  *
  * This strategy should always be added before any non-overlay scene strategies.
  */
-class BottomSheetSceneStrategy : SceneStrategy<NavKey> {
+class BottomSheetSceneStrategy(
+    private val destinator: Destinator
+) : SceneStrategy<NavKey> {
 
     /**
      * Calculates the scene for the current entry stack, returning a [BottomSheetScene]
@@ -29,16 +33,26 @@ class BottomSheetSceneStrategy : SceneStrategy<NavKey> {
         entries: List<NavEntry<NavKey>>
     ): Scene<NavKey>? {
         val lastEntry = entries.lastOrNull() ?: return null
+        val navigator = destinator as DefaultDestinator
+
         val bottomSheetProperties = lastEntry.metadata[BottomSheetKey] ?: return null
-        val args = lastEntry.metadata[NavArgKey] ?: return null
+
+        val sheetEntries = entries.takeLastWhile { entry ->
+            entry.metadata[BottomSheetKey] != null && destinator.backStack.contains(entry.getNavKey())
+        }
+
+        val underlyingEntries = entries.dropLast(sheetEntries.size)
 
         return BottomSheetScene(
-            key = args,
-            previousEntries = entries.dropLast(1),
-            overlaidEntries = entries.dropLast(1),
-            entry = lastEntry,
+            key = lastEntry.getNavKey(),
+            previousEntries = underlyingEntries,
+            overlaidEntries = underlyingEntries,
+            entries = sheetEntries,
             modalBottomSheetProperties = bottomSheetProperties,
-            onBack = onBack
+            onBack = onBack,
+            onRemoveSheet = {
+                navigator.removeEntry(it)
+            }
         )
     }
 

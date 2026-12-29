@@ -95,6 +95,8 @@ interface Destinator {
      * will evaluate the interceptor before updating the stack.
      *
      * @param destination screen or list of screens to put on the navigation stack.
+     * @throws IllegalArgumentException if any destination other than the last one is registered as a modal bottom sheet,
+     * or if resetting to a bottom sheet destination without at least one underlying screen.
      */
     fun resetTo(vararg destination: NavKey)
 

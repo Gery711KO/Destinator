@@ -11,6 +11,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.deeplink.BackStackMatchResult
 import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
 import com.gery711k.destinator.Destinator
+import com.gery711k.destinator.isBottomSheet
 import com.gery711k.destinator.interceptor.InterceptorResult
 import com.gery711k.destinator.interceptor.NavigationInterceptorRegistry
 import com.gery711k.destinator.internal.options.NavigationOption
@@ -25,12 +26,15 @@ import kotlinx.serialization.serializer
 @Immutable
 internal class DefaultDestinator(
     val startDestination: NavKey,
-    val interceptorRegistry: NavigationInterceptorRegistry,
     val coroutineScope: CoroutineScope,
+    val registry: Destinator.Registry = Destinator.Registry(emptyList()),
     initialStack: List<NavKey>? = null,
     initialEntries: List<BackstackEntry<NavKey>>? = null,
     val onRootPop: () -> Unit = {}
 ) : Destinator {
+
+    val interceptorRegistry: NavigationInterceptorRegistry
+        get() = registry.interceptorRegistry
 
     private val navMutex = Mutex()
 
@@ -120,6 +124,20 @@ internal class DefaultDestinator(
         val destList = destination.toList()
         if (destList.isEmpty()) return
 
+        val invalidBottomSheet = destList.dropLast(1).any { key ->
+            registry.isBottomSheet(key)
+        }
+
+        require(!invalidBottomSheet) {
+            "Cannot reset backstack: A modal bottom sheet can only be placed at the end (top) of the navigation stack."
+        }
+
+        if (registry.isBottomSheet(destList.last())) {
+            require(destList.size >= 2) {
+                "Cannot reset backstack: A modal bottom sheet requires at least one underlying screen on the navigation stack."
+            }
+        }
+
         if (destList.none { interceptorRegistry.shouldIntercept(it) }) {
             performResetTo(destination = destList.toTypedArray())
             return
@@ -190,11 +208,10 @@ internal class DefaultDestinator(
         val resolvedEntries = resolveEntries(destinations, topKey)
         if (resolvedEntries.isEmpty()) return
 
-        // The user left the redirect screen while an interceptor was running
         if (completedRedirect != null && _backStack.lastOrNull() !== completedRedirect) return
 
         val entryToRemove = completedRedirect?.takeIf {
-            it.pendingRedirectClear == true && resolvedEntries.first().key != it.key
+            it.pendingRedirectClear && resolvedEntries.first().key != it.key
         }
         val newEntries = if (clearStack) {
             mutableListOf()
@@ -261,6 +278,9 @@ internal class DefaultDestinator(
 
     internal fun backstackEntry(entry: NavKey) =
         _backStack.findLast { it.key == entry }
+
+    internal fun removeEntry(entry: NavKey) =
+        _backStack.removeIf { it.key == entry }
 
     private fun handleRedirectResult(
         originalTarget: NavKey,
@@ -425,8 +445,8 @@ internal class DefaultDestinator(
     companion object {
         fun saver(
             startDestination: NavKey,
-            interceptorRegistry: NavigationInterceptorRegistry,
             coroutineScope: CoroutineScope,
+            registry: Destinator.Registry = Destinator.Registry(emptyList()),
             onRootPop: () -> Unit = {}
         ) = listSaver<Destinator, Any>(
             save = { destinator ->
@@ -491,10 +511,10 @@ internal class DefaultDestinator(
 
                 DefaultDestinator(
                     startDestination = startDestination,
+                    coroutineScope = coroutineScope,
+                    registry = registry,
                     initialStack = restoredEntries.map { it.key }.takeIf { it.isNotEmpty() },
                     initialEntries = restoredEntries.takeIf { it.isNotEmpty() },
-                    interceptorRegistry = interceptorRegistry,
-                    coroutineScope = coroutineScope,
                     onRootPop = onRootPop
                 )
             }

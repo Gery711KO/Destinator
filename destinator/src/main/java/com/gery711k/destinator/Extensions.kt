@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.deeplink.DeepLinkMatcher
+import androidx.navigation3.runtime.get
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
@@ -11,6 +12,8 @@ import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.entry.NavEntryScope
 import com.gery711k.destinator.interceptor.NavigationInterceptor
 import com.gery711k.destinator.internal.registry.NavEntryInstallerImpl
+import com.gery711k.destinator.strategy.BottomSheetSceneStrategy
+import com.gery711k.destinator.strategy.BottomSheetSceneStrategy.Companion.BottomSheetKey
 import com.gery711k.destinator.transition.Transition
 import kotlin.reflect.KClass
 
@@ -83,4 +86,18 @@ fun Destinator.Companion.transition(transition: Transition) = metadata {
             scope = this as AnimatedContentTransitionScope<Scene<NavKey>>
         )
     }
+}
+
+/**
+ * Checks whether the given navigation [key] is registered as a modal bottom sheet destination
+ * in this [Destinator.Registry].
+ */
+@Suppress("UNCHECKED_CAST")
+fun Destinator.Registry.isBottomSheet(key: NavKey): Boolean {
+    val installer = navEntryInstallers.find {
+        it is NavEntryInstallerImpl<*> && it.clazz == key::class
+    } as? NavEntryInstallerImpl<NavKey> ?: return false
+
+    val meta = installer.metadata(key)
+    return meta[BottomSheetKey] != null
 }
