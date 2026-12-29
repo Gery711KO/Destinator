@@ -42,12 +42,15 @@ interface Destinator {
      * @param singleTop If true the same screen can only be on top once. Otherwise, there can be multiple
      * instances of the same screen on top of the backstack.
      * @param popOptions Sets the [PopOptions] for [destination] that is used when calling [Destinator.pop].
+     * @return `false` if the call was dropped, because the current state doesn't allow navigation or another
+     * interceptor is running. For an intercepted [destination], `true` only means that its interceptor was
+     * started, which can still block or redirect the navigation.
      */
     fun push(
         destination: NavKey,
         singleTop: Boolean = true,
         popOptions: PopOptions? = null
-    )
+    ): Boolean
 
     /**
      * Navigates one step back in the backstack or to a specific destination.
@@ -81,8 +84,9 @@ interface Destinator {
      * the interceptor before replacing the top entry.
      *
      * @param with The key representing the new destination screen.
+     * @return `false` if the call was dropped, with the same rules as [push].
      */
-    fun replaceTop(with: NavKey)
+    fun replaceTop(with: NavKey): Boolean
 
     /**
      * Resets the entire navigation stack and puts [destination] on top in order.
@@ -91,19 +95,24 @@ interface Destinator {
      * will evaluate the interceptor before updating the stack.
      *
      * @param destination screen or list of screens to put on the navigation stack.
+     * @throws IllegalArgumentException if any destination other than the last one is registered as a modal bottom sheet,
+     * or if resetting to a bottom sheet destination without at least one underlying screen.
      */
     fun resetTo(vararg destination: NavKey)
 
     /**
      * Executes a pending redirection flow if one was saved by a [NavigationInterceptor].
      *
-     * Replaces the current destination with the original target destination saved during interception.
+     * Opens the original target destination saved during interception. The current destination is removed
+     * if it was opened with `removeFromBackstackAfterCompleted = true`.
      *
      * For example, if navigation to `DashboardDestination` was intercepted and redirected to `LoginDestination`
-     * with `saveForResume = true`, calling `redirect()` from `LoginDestination` after successful login
-     * will resume navigation to `DashboardDestination`.
+     * calling `redirect()` from `LoginDestination` after successful login will resume navigation to
+     * `DashboardDestination`. The interceptor is evaluated again: if it still redirects to `LoginDestination`
+     * or blocks the navigation, `LoginDestination` stays open.
      *
-     * @return `true` if a pending redirection existed and was executed, `false` otherwise.
+     * @return `true` if a pending redirection existed and its interceptors were started, `false` if there was
+     * none or another interceptor is running.
      */
     fun redirect(): Boolean
 
@@ -133,11 +142,17 @@ interface Destinator {
      * @property deeplinkRegistry Central deep link matcher registry.
      * @property interceptorRegistry Central navigation interceptor registry.
      */
-    class Registry(
-        val navEntryInstallers: List<NavEntryInstaller>,
-        val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry(),
-        val interceptorRegistry: NavigationInterceptorRegistry = NavigationInterceptorRegistry(),
-    )
+    class Registry(val navEntryInstallers: List<NavEntryInstaller>) {
+
+        val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry()
+        val interceptorRegistry: NavigationInterceptorRegistry = NavigationInterceptorRegistry()
+
+        init {
+            navEntryInstallers.forEach { installer ->
+                installer.register(this)
+            }
+        }
+    }
 
     companion object
 }

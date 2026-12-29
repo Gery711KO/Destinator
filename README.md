@@ -45,9 +45,15 @@ It provides a robust, extensible architecture for managing navigation state, dee
 Destinator is hosted on **MavenCentral**.
 
 ### Prerequisites
+- **Android `compileSdk 37`** or higher (Android 16 / Baklava)
+- **Android `minSdk 26`** or higher
 - Android Studio Ladybug / Koala or newer
-- JDK 17 or higher
+- JDK 11 or higher
+- Kotlin 2.0.21 or higher
 - Jetpack Compose & Jetpack Navigation 3 (`androidx.navigation3`)
+
+> [!NOTE]
+> Destinator requires **`compileSdk = 37`** in your consumer app's `build.gradle.kts` because underlying AndroidX Compose and Navigation 3 dependencies target API 37. You can safely keep your app's **`targetSdk`** at 36 (or lower) without altering runtime behavior.
 
 ---
 
@@ -101,10 +107,10 @@ interface Destinator {
     val backStack: List<NavKey>
     val currentDestination: NavKey
 
-    fun push(destination: NavKey, singleTop: Boolean = true, popOptions: PopOptions? = null)
+    fun push(destination: NavKey, singleTop: Boolean = true, popOptions: PopOptions? = null): Boolean
     fun pop(): Boolean
     fun pop(toDestination: NavKey, inclusive: Boolean = false): Boolean
-    fun replaceTop(with: NavKey)
+    fun replaceTop(with: NavKey): Boolean
     fun resetTo(vararg destination: NavKey)
     fun redirect(): Boolean
     fun processDeeplinkResult(matchResult: DeepLinkMatcher.MatchResult<NavKey>, clearStack: Boolean)
@@ -142,6 +148,9 @@ navigator.processDeeplinkResult(deeplinkResolver.resolve(intent), clearStack = t
 ### Extracting Arguments in ViewModel (`toNavKey()`)
 Destinator automatically serializes the `NavKey` into `SavedStateHandle`. You can extract the strongly-typed destination directly in your `ViewModel` using `savedStateHandle.toNavKey<T>()`:
 
+> [!IMPORTANT]
+> All `NavKey` types **must** be annotated with `@kotlinx.serialization.Serializable`. Destinator uses Kotlin Serialization to encode parameters into `SavedStateHandle` and preserve backstack state across process death.
+
 ```kotlin
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -163,6 +172,7 @@ class ProfileViewModel(
 
 ```kotlin
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.gery711k.destinator.LocalSharedTransitionScope
 
 @Single
@@ -198,7 +208,11 @@ fun profileScreen() = Destinator.navEntryInstaller<ProfileDestination> { key ->
 ```
 
 ### Hosting Navigation (`DestinatorHost`)
-Render your navigation graph in Compose using `DestinatorHost`. You can supply custom `entryDecorators`, `sceneStrategies`, and transition specs (`transitionSpec`, `popTransitionSpec`, `predictivePopTransitionSpec`):
+Render your navigation graph in Compose using `DestinatorHost`. Built-in decorators (`SaveableStateHolder`, `ViewModelStore`, `ResultEventBus`, `SavedStateHandleArgs`, `ScreenLifecycleState`) and `BottomSheetSceneStrategy` are automatically provided by default:
+
+> [!TIP]
+> `DestinatorHost` handles all common Navigation 3 decorators and modal bottom sheet rendering out-of-the-box. You only need to pass custom `entryDecorators` or `sceneStrategies` if you are extending the navigation system with custom features.
+
 ```kotlin
 @Composable
 fun MyNavHost(
@@ -208,13 +222,7 @@ fun MyNavHost(
     MaterialTheme {
         DestinatorHost(
             destinator = destinator,
-            registry = registry,
-            sceneStrategies = emptyList(),
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-                rememberResultEventBusNavEntryDecorator()
-            )
+            registry = registry
         )
     }
 }
@@ -223,10 +231,8 @@ fun MyNavHost(
 ### Navigation Safety & Lifecycle Guarding
 `Destinator` tracks the screen lifecycle of entries on the backstack. Navigation operations are only executed when the current screen's lifecycle is at least `RESUMED` (or during an active predictive back gesture).
 
-You can observe whether navigation is allowed in Compose via:
-```kotlin
-val canNavigate by navigator.isNavigationAllowed()
-```
+> [!NOTE]
+> Lifecycle guarding automatically prevents rapid double-tap navigation bugs and mid-animation state corruptions. You can observe whether navigation is currently allowed in Compose via `val canNavigate by navigator.isNavigationAllowed()`.
 
 ---
 
@@ -330,7 +336,11 @@ val deeplinkResolver = DeeplinkResolver(navigationRegistry.deeplinkRegistry)
 ```
 
 ### 3. Setting Up Activity, Process Death Restoration & Deep Links (`MainActivity`)
-Use `rememberDestinator` for automatic backstack persistence across process death, and `deeplinkResolver.ResolvePendingDeeplinks(navigator)` to handle deep links seamlessly on launch and via `onNewIntent`:
+Use `rememberDestinator` for automatic backstack persistence across process death, and `deeplinkResolver.ResolvePendingDeeplink(navigator)` to handle deep links seamlessly on launch and via `onNewIntent`:
+
+> [!NOTE]
+> `rememberDestinator` automatically preserves the full backstack across configuration changes and process death using Compose `rememberSaveable`.
+
 ```kotlin
 class MainActivity : AppCompatActivity() {
 
@@ -345,7 +355,11 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             // Automatically preserves backstack state across process death & config changes
-            val destinator = rememberDestinator(startDestination = FirstDestination, registry = registry)
+            // Optional: Pass `onRootPop = { finish() }` to override default root pop action
+            val destinator = rememberDestinator(
+                startDestination = FirstDestination, 
+                registry = registry
+            )
 
             // Automatically resolves and handles deep links (cold start & hot start)
             deeplinkResolver.ResolvePendingDeeplink(destinator)
@@ -353,7 +367,7 @@ class MainActivity : AppCompatActivity() {
             MaterialTheme {
                 DestinatorHost(
                     destinator = destinator,
-                    registry = registry
+                    registry = registry,
                 )
             }
         }
@@ -432,11 +446,9 @@ Combine deep link matchers (`UriDeepLinkMatcher`) and custom transitions (`Desti
 ```kotlin
 val deeplinkDestinationInstaller = Destinator.navEntryInstaller<DeeplinkDestination>(
     metadata = { Destinator.transition(SlideInOutTransition()) },
-    deeplinkMatcher = arrayOf(
-        UriDeepLinkMatcher(
-            uriPattern = "destinator://screen/deeplink".toUri(),
-            serializer = serializer<DeeplinkDestination>()
-        )
+    deeplinkMatcher = UriDeepLinkMatcher(
+        uriPattern = "destinator://screen/deeplink".toUri(),
+        serializer = serializer<DeeplinkDestination>()
     )
 ) {
     Column(
@@ -458,18 +470,21 @@ val deeplinkDestinationInstaller = Destinator.navEntryInstaller<DeeplinkDestinat
 ### 3. Using Automatic Navigation Interceptors (`NavigationInterceptor`)
 Perform conditional, asynchronous, or redirected navigation by passing an `intercept` parameter directly to `navEntryInstaller`. Interceptors evaluate automatically whenever navigation to that destination occurs.
 
+> [!NOTE]
+> Observe `isNavigationInterceptionInProgress` inside `NavEntryScope` to automatically show loading spinners or skeletons while asynchronous interceptors (such as auth token verification or profile loading) are executing in the background.
+
 #### How It Works
 - **`intercept` in `navEntryInstaller`**: Implement a `NavigationInterceptor` returning an `InterceptorResult`.
 - **`InterceptorResult.Proceed`**: Allows navigation to proceed normally.
-- **`InterceptorResult.Redirect(destination, cleanStack = false, saveForResume = true)`**: Automatically redirects to `destination` (e.g. `SecondDestination`). If `saveForResume` is `true`, `Destinator` remembers the original target so calling `navigator.redirect()` from the redirected screen completes the flow and resumes navigation.
+- **`InterceptorResult.Redirect(destination = LoginScreen, removeFromBackstackAfterCompleted = true)`**: Automatically redirects to `destination` (e.g. `LoginScreen`). `Destinator` remembers the original target so calling `navigator.redirect()` from the redirected screen completes the flow and resumes navigation.
 - **`InterceptorResult.Block`**: Cancels navigation, leaving the backstack unchanged.
-- **`navigator.redirect()`**: Executed from the redirected screen (e.g. after successful auth/processing), it completes the redirection flow back to the target screen.
+- **`navigator.redirect()`**: Executed from the redirected screen (e.g. after successful auth/processing), it completes the redirection flow back to the target screen. The interceptor is evaluated again; if it still redirects to the same screen or blocks, the redirected screen stays open.
 - **`isNavigationInterceptionInProgress`**: Observable boolean state available in `NavEntryScope` indicating when an asynchronous interceptor check is actively running (useful for showing loading spinners in UI).
 
 #### Example: Interceptor with Async Delay & Loading State
 ```kotlin
 @Singleton
-@Qualifier(ThirdDestination::class)
+@Qualifier(CheckoutDestination::class)
 fun checkoutScreen(
     isLoggedInUseCase: IsLoggedInUseCase
 ) = Destinator.navEntryInstaller<CheckoutDestination>(
@@ -480,9 +495,14 @@ fun checkoutScreen(
         if (isLoggedIn) {
             InterceptorResult.Proceed
         } else {
+            /** 
+              * Navigate to LoginDestination
+              * Removes LoginDestination from the backstack after calling `Navigator.redirect()`
+              * on the login screen and completes the redirection.
+              */
             InterceptorResult.Redirect(
-                destination = SecondDestination,
-                saveForResume = true
+                destination = LoginDestination,
+                removeFromBackstackAfterCompleted = true
             )
         }
     }
@@ -539,6 +559,50 @@ From any screen, push the bottom sheet key just like a standard navigation desti
 ```kotlin
 navigator.push(SettingsBottomSheetDestination(settingId = "notifications"))
 ```
+
+#### Checking if a Destination is a Bottom Sheet
+You can check if a destination key is registered as a modal bottom sheet using the extension function on `Destinator.Registry`:
+```kotlin
+val isSheet = registry.isBottomSheet(SettingsBottomSheetDestination("notifications")) // true
+```
+
+#### Important Safety Rule: Bottom Sheets on Backstack Reset
+> [!WARNING]
+> When calling `navigator.resetTo(...)`, Destinator automatically validates modal bottom sheet positioning. Bottom sheets **must** be placed at the very top of the backstack and require at least one underlying screen destination beneath them. Attempting to place a bottom sheet in the middle or resetting to a standalone bottom sheet will throw an `IllegalArgumentException`.
+
+When calling `navigator.resetTo(...)`, Destinator automatically validates that modal bottom sheets:
+1. **Can only be placed at the very end (top)** of the backstack.
+2. **Require at least one underlying screen** to display on top of (at least 2 destinations when the top is a bottom sheet).
+
+If a bottom sheet is placed in the middle or reset as a single destination, an `IllegalArgumentException` is thrown:
+```kotlin
+// Throws IllegalArgumentException: Bottom sheet is not at the end
+navigator.resetTo(SettingsBottomSheetDestination("notifications"), HomeDestination)
+
+// Throws IllegalArgumentException: Bottom sheet needs an underlying screen to display over
+navigator.resetTo(SettingsBottomSheetDestination("notifications"))
+
+// Valid: Home screen with bottom sheet on top
+navigator.resetTo(HomeDestination, SettingsBottomSheetDestination("notifications"))
+```
+
+When calling `navigator.push(AnotherBottomSheetDestination)` the previous bottomsheet is gonna get replaced.
+
+1. Multiple bottomsheets cannot be on the backstack.
+2. Bottomsheet can be pushed from a bottomsheet.
+3. Navigating from a bottomsheet to a normal screen will close the bottomsheet and remove the bottomsheet from the backstack.
+
+```kotlin
+// Current backstack: [Home, BottomSheet]
+navigator.push(AnotherBottomSheet)
+// Backstack after push: [Home, AnotherBottomSheet]
+
+// Current backstack: [Home, BottomSheet]
+navigator.push(Checkout)
+// Backstack after push: [Home, Checkout]
+```
+
+When calling `navigator.replaceTop(AnyDestination)` it acts as it should, no different behavior is needed for bottomsheets.
 
 ---
 

@@ -1,9 +1,9 @@
 import extensions.config.projectConfigs
 import extensions.gradle.SpecialLayers
-import extensions.gradle.setupCompose
-import extensions.gradle.setupNavigation3
+import extensions.gradle.setupComposeCompiler
 import extensions.gradle.setupSerialization
-import org.gradle.api.publish.maven.MavenPublication
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias(libs.plugins.carbros.library)
@@ -14,8 +14,17 @@ plugins {
 moduleSetup {
     setup(SpecialLayers.Navigation)
     setupSerialization()
-    setupCompose()
-    setupNavigation3()
+    setupComposeCompiler()
+}
+
+// Everything here ends up in the apps that use the library.
+dependencies {
+    api(libs.androidx.navigation3.runtime)
+    api(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    testImplementation(libs.bundles.test)
 }
 
 android {
@@ -23,6 +32,18 @@ android {
         singleVariant("release") {
             withSourcesJar()
         }
+    }
+}
+
+// Make lib backward compatible with kotlin 2.0.21 or higher consumers
+kotlin {
+    coreLibrariesVersion = "2.0.21"
+
+    compilerOptions {
+        languageVersion.set(KotlinVersion.KOTLIN_2_0)
+        apiVersion.set(KotlinVersion.KOTLIN_2_0)
+        jvmTarget.set(JvmTarget.JVM_11)
+        freeCompilerArgs.add("-Xannotations-in-metadata=false")
     }
 }
 
@@ -63,24 +84,26 @@ private fun PublicationContainer.createMavenPublication(type: String, versionSuf
         pom {
             name.set("Destinator")
             description.set("Navigation library for Android and Jetpack Compose")
-            url.set("https://github.com")
+            url.set("https://github.com/Gery711KO/Destinator")
+            inceptionYear.set("2026")
             licenses {
                 license {
                     name.set("The Apache License, Version 2.0")
-                    url.set("https://apache.org")
+                    url.set("https://apache.org/licenses/LICENSE-2.0.txt")
+                    distribution.set("repo")
                 }
             }
             developers {
                 developer {
                     id.set("Gery711KO")
-                    name.set("Gery711KO")
-                    url.set("https://github.com")
+                    name.set("Kocsis Gergő")
+                    url.set("https://github.com/Gery711KO/")
                 }
             }
             scm {
-                connection.set("scm:git:git://https://github.com")
-                developerConnection.set("scm:git:ssh://github.com:Gery711KO/Destinator.git")
-                url.set("https://github.com")
+                connection.set("scm:git:git://github.com/Gery711KO/Destinator.git")
+                developerConnection.set("scm:git:ssh://git@github.com:Gery711KO/Destinator.git")
+                url.set("https://github.com/Gery711KO/Destinator")
             }
         }
     }

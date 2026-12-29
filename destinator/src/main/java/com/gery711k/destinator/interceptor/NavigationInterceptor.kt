@@ -18,7 +18,7 @@ import com.gery711k.destinator.Destinator
  *     delay(2.seconds) // Simulate async session or auth check
  *     InterceptorResult.Redirect(
  *         destination = LoginDestination,
- *         saveForResume = true
+ *         removeFromBackstackAfterCompleted = true
  *     )
  * }
  * ```

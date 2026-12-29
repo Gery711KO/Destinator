@@ -29,6 +29,10 @@ class DeeplinkRegistry {
      * @param matcher One or more [DeepLinkMatcher] instances to add to the registry.
      */
     fun register(vararg matcher: DeepLinkMatcher<NavKey, *>) {
-        matchers.addAll(matcher.toList())
+        matcher.forEach { m ->
+            if (m !in matchers) {
+                matchers.add(m)
+            }
+        }
     }
 }
