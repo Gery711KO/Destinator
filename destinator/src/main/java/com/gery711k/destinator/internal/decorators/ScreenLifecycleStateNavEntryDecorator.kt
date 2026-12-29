@@ -2,7 +2,7 @@ package com.gery711k.destinator.internal.decorators
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.computedStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -29,7 +29,7 @@ internal class ScreenLifecycleStateNavEntryDecorator(val destinator: DefaultDest
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val currentState by lifecycle.currentStateAsState()
         val currentScreen by remember(destinator.backStack) {
-            computedStateOf { destinator.backstackEntry(args) }
+            derivedStateOf { destinator.backstackEntry(args) }
         }
 
         SyncPredictiveBackState(currentScreen, destinator)

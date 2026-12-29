@@ -47,7 +47,7 @@ private fun ApkSigningConfig.setSigningConfig(prefix: String) {
     if (storeFilePath != null && storePass != null && alias != null && keyPass != null) {
 
         storeFile = project.file(storeFilePath)
-        storePassword = storePassword
+        storePassword = storePass
         keyAlias = alias
         keyPassword = keyPass
     }

@@ -1,10 +1,11 @@
 [versions]
-versionName = "1.1.0-alpha02"
+versionName = "1.1.0"
 versionCode = "1"
 namespace = "com.gery711k.destinator"
 
 minSdk = "26"
+minCompileSdk = "37"
 compileSdk = "37"
-compileSdkMinor = "2"
-targetSdk = "36"
+compileSdkMinor = "0"
+targetSdk = "37"
 javaVersion = "11"
