@@ -1,9 +1,12 @@
 name: Publish Navigation Library
 
 on:
-  push:
-    tags:
-      - '[0-9]+.[0-9]+.[0-9]+*'
+  release:
+    types: [published]
+
+concurrency:
+  group: publish-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -11,6 +14,20 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Set environment variables
+        run: |
+          TAG_NAME="${{ github.event.release.tag_name }}"
+          RELEASE_VERSION="${TAG_NAME#v}"
+          BUNDLE_PATH="central-bundle-${RELEASE_VERSION}.zip"
+          UPLOAD_URL="https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC"
+          {
+            echo "RELEASE_VERSION=$RELEASE_VERSION"
+            echo "BUNDLE_PATH=$BUNDLE_PATH"
+            echo "UPLOAD_URL=$UPLOAD_URL"
+          } >> "$GITHUB_ENV"
 
       - name: Set up JDK 11
         uses: actions/setup-java@v4
@@ -25,25 +42,21 @@ jobs:
           SIGNING_PASSWORD: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           chmod +x gradlew
-          VERSION="${GITHUB_REF_NAME#v}"
-          ./gradlew :destinator:publishReleasePublicationToStagingRepository -PreleaseVersion="$VERSION"
+          ./gradlew :destinator:publishReleasePublicationToStagingRepository -PreleaseVersion="$RELEASE_VERSION"
 
       - name: Clean extra signature checksums and zip bundle
         run: |
           find destinator/build/staging-repo -type f -name "*.asc.*" -delete
-          cd destinator/build/staging-repo && zip -r ../../../central-bundle.zip io
+          (cd destinator/build/staging-repo && zip -r "$OLDPWD/${BUNDLE_PATH}" io)
 
       - name: Upload bundle to Central Publisher API
         env:
           CENTRAL_USER: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           CENTRAL_PASS: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
         run: |
-          HOST="https://central.sonatype.com"
-          API_PATH="/api/v1/publisher/upload?publishingType=AUTOMATIC"
-          UPLOAD_URL="${HOST}${API_PATH}"
-          echo "Uploading to: ${UPLOAD_URL}"
+          echo "Uploading ${BUNDLE_PATH} to: ${UPLOAD_URL}"
           TOKEN=$(printf '%s:%s' "$CENTRAL_USER" "$CENTRAL_PASS" | base64 -w 0)
           curl --fail-with-body --request POST \
             --header "Authorization: Bearer ${TOKEN}" \
-            --form "bundle=@central-bundle.zip" \
+            --form "bundle=@${BUNDLE_PATH}" \
             "${UPLOAD_URL}"
