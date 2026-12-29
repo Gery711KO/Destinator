@@ -144,12 +144,10 @@ class NavigationModule {
             )
 
             Button(
+                enabled = !isNavigationInterceptionInProgress,
                 onClick = {
                     isUserLoggedIn = true // Simulate successful login
-                    val resumed = navigator.redirect()
-                    if (!resumed) {
-                        navigator.pop()
-                    }
+                    navigator.redirect()
                 }
             ) {
                 Text("Login & Resume Sequence (navigator.redirect())")

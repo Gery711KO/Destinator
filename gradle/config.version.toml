@@ -5,6 +5,6 @@ namespace = "com.gery711k.destinator"
 
 minSdk = "26"
 compileSdk = "37"
-compileSdkMinor = "2"
+compileSdkMinor = "1"
 targetSdk = "36"
 javaVersion = "11"

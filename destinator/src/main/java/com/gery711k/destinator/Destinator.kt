@@ -42,6 +42,9 @@ interface Destinator {
      * @param singleTop If true the same screen can only be on top once. Otherwise, there can be multiple
      * instances of the same screen on top of the backstack.
      * @param popOptions Sets the [PopOptions] for [destination] that is used when calling [Destinator.pop].
+     * @return `false` if the call was dropped, because the current state doesn't allow navigation or another
+     * interceptor is running. For an intercepted [destination], `true` only means that its interceptor was
+     * started, which can still block or redirect the navigation.
      */
     fun push(
         destination: NavKey,
@@ -81,7 +84,7 @@ interface Destinator {
      * the interceptor before replacing the top entry.
      *
      * @param with The key representing the new destination screen.
-     * @return `true` if successfully replaced, `false` otherwise.
+     * @return `false` if the call was dropped, with the same rules as [push].
      */
     fun replaceTop(with: NavKey): Boolean
 
@@ -98,13 +101,16 @@ interface Destinator {
     /**
      * Executes a pending redirection flow if one was saved by a [NavigationInterceptor].
      *
-     * Replaces the current destination with the original target destination saved during interception.
+     * Opens the original target destination saved during interception. The current destination is removed
+     * if it was opened with `removeFromBackstackAfterCompleted = true`.
      *
      * For example, if navigation to `DashboardDestination` was intercepted and redirected to `LoginDestination`
-     * with `saveForResume = true`, calling `redirect()` from `LoginDestination` after successful login
-     * will resume navigation to `DashboardDestination`.
+     * calling `redirect()` from `LoginDestination` after successful login will resume navigation to
+     * `DashboardDestination`. The interceptor is evaluated again: if it still redirects to `LoginDestination`
+     * or blocks the navigation, `LoginDestination` stays open.
      *
-     * @return `true` if a pending redirection existed and was executed, `false` otherwise.
+     * @return `true` if a pending redirection existed and its interceptors were started, `false` if there was
+     * none or another interceptor is running.
      */
     fun redirect(): Boolean
 

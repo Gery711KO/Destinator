@@ -1,7 +1,6 @@
 import extensions.config.projectConfigs
 import extensions.gradle.SpecialLayers
-import extensions.gradle.setupCompose
-import extensions.gradle.setupNavigation3
+import extensions.gradle.setupComposeCompiler
 import extensions.gradle.setupSerialization
 import org.gradle.api.publish.maven.MavenPublication
 
@@ -14,11 +13,16 @@ plugins {
 moduleSetup {
     setup(SpecialLayers.Navigation)
     setupSerialization()
-    setupCompose()
-    setupNavigation3()
+    setupComposeCompiler()
 }
 
+// Everything here ends up in the apps that use the library.
 dependencies {
+    api(libs.androidx.navigation3.runtime)
+    api(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
     testImplementation(libs.bundles.test)
 }
 

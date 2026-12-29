@@ -101,10 +101,10 @@ interface Destinator {
     val backStack: List<NavKey>
     val currentDestination: NavKey
 
-    fun push(destination: NavKey, singleTop: Boolean = true, popOptions: PopOptions? = null)
+    fun push(destination: NavKey, singleTop: Boolean = true, popOptions: PopOptions? = null): Boolean
     fun pop(): Boolean
     fun pop(toDestination: NavKey, inclusive: Boolean = false): Boolean
-    fun replaceTop(with: NavKey)
+    fun replaceTop(with: NavKey): Boolean
     fun resetTo(vararg destination: NavKey)
     fun redirect(): Boolean
     fun processDeeplinkResult(matchResult: DeepLinkMatcher.MatchResult<NavKey>, clearStack: Boolean)
@@ -461,9 +461,9 @@ Perform conditional, asynchronous, or redirected navigation by passing an `inter
 #### How It Works
 - **`intercept` in `navEntryInstaller`**: Implement a `NavigationInterceptor` returning an `InterceptorResult`.
 - **`InterceptorResult.Proceed`**: Allows navigation to proceed normally.
-- **`InterceptorResult.Redirect(destination, cleanStack = false, saveForResume = true)`**: Automatically redirects to `destination` (e.g. `SecondDestination`). If `saveForResume` is `true`, `Destinator` remembers the original target so calling `navigator.redirect()` from the redirected screen completes the flow and resumes navigation.
+- **`InterceptorResult.Redirect(destination, removeFromBackstackAfterCompleted)`**: Automatically redirects to `destination` (e.g. `SecondDestination`). `Destinator` remembers the original target, so calling `navigator.redirect()` from the redirected screen completes the flow and resumes navigation. If `removeFromBackstackAfterCompleted` is `true`, the redirected screen is then removed from the backstack.
 - **`InterceptorResult.Block`**: Cancels navigation, leaving the backstack unchanged.
-- **`navigator.redirect()`**: Executed from the redirected screen (e.g. after successful auth/processing), it completes the redirection flow back to the target screen.
+- **`navigator.redirect()`**: Executed from the redirected screen (e.g. after successful auth/processing), it completes the redirection flow back to the target screen. The interceptor is evaluated again; if it still redirects to the same screen or blocks, the redirected screen stays open.
 - **`isNavigationInterceptionInProgress`**: Observable boolean state available in `NavEntryScope` indicating when an asynchronous interceptor check is actively running (useful for showing loading spinners in UI).
 
 #### Example: Interceptor with Async Delay & Loading State
@@ -482,7 +482,7 @@ fun checkoutScreen(
         } else {
             InterceptorResult.Redirect(
                 destination = SecondDestination,
-                saveForResume = true
+                removeFromBackstackAfterCompleted = true
             )
         }
     }

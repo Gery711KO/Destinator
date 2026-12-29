@@ -25,6 +25,8 @@ class AndroidApplicationConventionPlugin: AndroidBaseConventionPlugin() {
 
             dependencies {
                 "implementation"(libs.timber)
+                "implementation"(libs.kotlinx.datetime)
+                "implementation"(libs.bundles.connectivityAndroid)
                 "implementation"(libs.androidx.core.ktx)
                 "implementation"(libs.androidx.core.splashscreen)
                 "implementation"(libs.androidx.lifecycle.process)

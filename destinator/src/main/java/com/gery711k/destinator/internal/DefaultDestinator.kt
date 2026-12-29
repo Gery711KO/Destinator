@@ -98,7 +98,7 @@ internal class DefaultDestinator(
         inclusive: Boolean
     ): Boolean {
         if (_backStack.size <= 1) {
-            onRootPop()
+            if (inclusive && _backStack.lastOrNull()?.key == toDestination) onRootPop()
             return false
         }
         val backEntry = _backStack.lastOrNull() ?: return false
@@ -128,7 +128,6 @@ internal class DefaultDestinator(
         }
 
         coroutineScope.launch {
-            if (navMutex.isLocked) return@launch
             navMutex.withLock {
                 processDestinationSequence(
                     destinations = destList,
@@ -145,21 +144,14 @@ internal class DefaultDestinator(
     override fun redirect(): Boolean {
         val backEntry = _backStack.lastOrNull() ?: return false
         val pendingTargets = backEntry.pendingResumeTarget ?: return false
-        val shouldRemoveAfterRedirect = backEntry.pendingRedirectClear == true
 
-        coroutineScope.launch {
-            if (navMutex.isLocked) return@launch
-            navMutex.withLock {
-                processDestinationSequence(
-                    destinations = pendingTargets,
-                    clearStack = false,
-                )
-                if (shouldRemoveAfterRedirect) {
-                    _backStack.removeIf { it.key == backEntry.key }
-                }
-            }
+        return launchIfIdle {
+            processDestinationSequence(
+                destinations = pendingTargets,
+                clearStack = false,
+                completedRedirect = backEntry
+            )
         }
-        return true
     }
 
     override fun processDeeplinkResult(
@@ -173,7 +165,6 @@ internal class DefaultDestinator(
         }
 
         coroutineScope.launch {
-            if (navMutex.isLocked) return@launch
             navMutex.withLock {
                 processDestinationSequence(
                     destinations = resultList,
@@ -183,60 +174,91 @@ internal class DefaultDestinator(
         }
     }
 
+    /**
+     * Evaluates the interceptors of [destinations], then applies the result to the stack as it is
+     * at that moment, so navigation made while an interceptor was running is kept.
+     *
+     * @param completedRedirect The entry [redirect] was called from. It is removed if it asked for that,
+     * unless the interceptors blocked the navigation or led back to the same destination.
+     */
     private suspend fun processDestinationSequence(
         destinations: List<NavKey>,
-        clearStack: Boolean
+        clearStack: Boolean,
+        completedRedirect: BackstackEntry<NavKey>? = null
     ) {
-        if (destinations.isEmpty()) return
+        val topKey = if (clearStack) null else _backStack.lastOrNull()?.key
+        if (destinations.isEmpty() || destinations.last() == topKey) return
 
-        val newEntries = mutableListOf<BackstackEntry<NavKey>>()
-        if (!clearStack) {
-            newEntries.addAll(_backStack)
+        val resolvedEntries = resolveEntries(destinations, topKey)
+        if (resolvedEntries.isEmpty()) return
+
+        // The user left the redirect screen while an interceptor was running
+        if (completedRedirect != null && _backStack.lastOrNull() !== completedRedirect) return
+
+        val entryToRemove = completedRedirect?.takeIf {
+            it.pendingRedirectClear == true && resolvedEntries.first().key != it.key
         }
-
-        if (!clearStack && destinations.lastOrNull() == newEntries.lastOrNull()?.key) {
-            return
+        val newEntries = if (clearStack) {
+            mutableListOf()
+        } else {
+            _backStack.filterTo(mutableListOf()) { it !== entryToRemove }
         }
+        resolvedEntries.forEach { newEntries.addOrUpdateTop(it) }
+        _backStack.updateTo(newEntries)
+    }
 
+    /**
+     * Returns the entries to add for [destinations], up to the first one that is blocked or redirected.
+     */
+    private suspend fun resolveEntries(
+        destinations: List<NavKey>,
+        topKey: NavKey?
+    ): List<BackstackEntry<NavKey>> {
+        val entries = mutableListOf<BackstackEntry<NavKey>>()
+        destinations.forEachIndexed { index, destination ->
+            val previousKey = entries.lastOrNull()?.key ?: topKey
+            if (previousKey == destination) return@forEachIndexed
 
-        for (i in destinations.indices) {
-            val dest = destinations[i]
-            if (newEntries.lastOrNull()?.key == dest) continue
-
-            val sourceEntry = newEntries.lastOrNull()
-
-            if (interceptorRegistry.shouldIntercept(dest)) {
-                when (val result = interceptorRegistry.intercept(dest)) {
-                    is InterceptorResult.Proceed -> {
-                        if (!clearStack && newEntries.lastOrNull() != sourceEntry && newEntries.isNotEmpty()) {
-                            _backStack.updateTo(newEntries)
-                            return
-                        }
-                    }
-                    is InterceptorResult.Redirect -> {
-                        val pendingTargets = destinations.subList(i, destinations.size)
-                        newEntries.add(
-                            BackstackEntry(
-                                key = result.destination,
-                                pendingResumeTarget = pendingTargets,
-                                pendingRedirectClear = result.removeFromBackstackAfterCompleted
-                            )
+            val result = if (interceptorRegistry.shouldIntercept(destination)) {
+                interceptorRegistry.intercept(destination)
+            } else {
+                InterceptorResult.Proceed
+            }
+            when (result) {
+                is InterceptorResult.Proceed -> entries.add(BackstackEntry(key = destination))
+                is InterceptorResult.Redirect -> {
+                    entries.add(
+                        BackstackEntry(
+                            key = result.destination,
+                            pendingResumeTarget = destinations.drop(index),
+                            pendingRedirectClear = result.removeFromBackstackAfterCompleted
                         )
-                        _backStack.updateTo(newEntries)
-                        return
-                    }
-                    is InterceptorResult.Block -> {
-                        _backStack.updateTo(newEntries)
-                        return
-                    }
+                    )
+                    return entries
+                }
+                is InterceptorResult.Block -> return entries
+            }
+        }
+        return entries
+    }
+
+    /**
+     * Adds [entry]. If its key is already on top, only updates the redirect saved there.
+     */
+    private fun MutableList<BackstackEntry<NavKey>>.addOrUpdateTop(entry: BackstackEntry<NavKey>) {
+        val top = lastOrNull()
+        when {
+            top?.key != entry.key -> add(entry)
+            entry.pendingResumeTarget != null -> {
+                this[lastIndex] = top.copy(
+                    pendingResumeTarget = entry.pendingResumeTarget,
+                    pendingRedirectClear = entry.pendingRedirectClear
+                ).also {
+                    it.lifecycleState = top.lifecycleState
+                    it.isPredictiveBackInProgress = top.isPredictiveBackInProgress
                 }
             }
-            if (newEntries.isEmpty() || newEntries.lastOrNull()?.key != dest) {
-                newEntries.add(BackstackEntry(key = dest))
-            }
         }
-
-        _backStack.updateTo(newEntries)
     }
 
     internal fun backstackEntry(entry: NavKey) =
@@ -261,7 +283,15 @@ internal class DefaultDestinator(
         }
 
         val pendingTarget = listOf(originalTarget)
-        if (isReplace) {
+        if (_backStack.lastOrNull()?.key == result.destination) {
+            _backStack.addOrUpdateTop(
+                BackstackEntry(
+                    key = result.destination,
+                    pendingResumeTarget = pendingTarget,
+                    pendingRedirectClear = result.removeFromBackstackAfterCompleted
+                )
+            )
+        } else if (isReplace) {
             performReplaceTop(
                 with = result.destination,
                 pendingResumeTarget = pendingTarget
@@ -336,26 +366,37 @@ internal class DefaultDestinator(
         target: NavKey,
         isReplace: Boolean,
         onProceed: () -> Boolean,
-    ) {
+    ): Boolean {
+        if (!canPerformNavigation) return false
+
         val sourceEntry = _backStack.lastOrNull()
-        coroutineScope.launch {
-            if (navMutex.isLocked) return@launch
-            navMutex.withLock {
-                // Check if backstack changed before intercepting
-                if (_backStack.lastOrNull() != sourceEntry) return@withLock
+        return launchIfIdle {
+            // Check if backstack changed before intercepting
+            if (_backStack.lastOrNull() != sourceEntry) return@launchIfIdle
 
-                // Intercept target
-                val result = interceptorRegistry.intercept(target)
+            // Intercept target
+            val result = interceptorRegistry.intercept(target)
 
-                // Check if backstack changed before handling navigation
-                if (_backStack.lastOrNull() != sourceEntry) return@withLock
-                when (result) {
-                    is InterceptorResult.Proceed -> onProceed()
-                    is InterceptorResult.Redirect -> handleRedirectResult(target, result, isReplace)
-                    is InterceptorResult.Block -> {}
-                }
+            // Check if backstack changed before handling navigation
+            if (_backStack.lastOrNull() != sourceEntry) return@launchIfIdle
+            when (result) {
+                is InterceptorResult.Proceed -> onProceed()
+                is InterceptorResult.Redirect -> handleRedirectResult(target, result, isReplace)
+                is InterceptorResult.Block -> {}
             }
         }
+    }
+
+    /**
+     * Launches [block] unless another interceptor is running, for example after a double tap.
+     *
+     * @return `false` if [block] was dropped.
+     */
+    private fun launchIfIdle(block: suspend () -> Unit): Boolean {
+        if (!navMutex.tryLock()) return false
+        // On completion, so the lock is released even if the scope is cancelled before the block starts
+        coroutineScope.launch { block() }.invokeOnCompletion { navMutex.unlock() }
+        return true
     }
 
     private fun handleOperation(
@@ -366,8 +407,7 @@ internal class DefaultDestinator(
         if (!interceptorRegistry.shouldIntercept(target)) {
             return action()
         }
-        handleNavigationIntercept(target, isReplace, action)
-        return true
+        return handleNavigationIntercept(target, isReplace, action)
     }
 
     private fun <T> SnapshotStateList<T>.updateTo(newList: List<T>) {
@@ -406,7 +446,7 @@ internal class DefaultDestinator(
                     val popOptions = entry.navigationOptions.filterIsInstance<NavigationOption.PopDestination>().firstOrNull()
                     val popToClass = popOptions?.to?.let { it::class.java.name } ?: ""
                     val popToJson = popOptions?.to?.let { Json.encodeToString(serializer(it::class.java), it) } ?: ""
-                    val isInclusive = entry.navigationOptions.contains(NavigationOption.Inclusive)
+                    val isInclusive = popOptions?.inclusive == true
 
                     listOf<Any>(keyClass, keyJson, pendingTargets, pendingRedirectClear, popToClass, popToJson, isInclusive)
                 } ?: emptyList()
@@ -440,9 +480,6 @@ internal class DefaultDestinator(
                             val popToClass = Class.forName(popToClassStr)
                             val popToKey = Json.decodeFromString(serializer(popToClass), popToJsonStr) as NavKey
                             options.add(NavigationOption.PopDestination(to = popToKey, inclusive = isInclusive))
-                            if (isInclusive) {
-                                options.add(NavigationOption.Inclusive)
-                            }
                         }
 
                         BackstackEntry(

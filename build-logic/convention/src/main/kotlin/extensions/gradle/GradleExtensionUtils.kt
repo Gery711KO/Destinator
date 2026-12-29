@@ -18,7 +18,10 @@ val filteredModules = projectModules
     .map { it.path }
     .plus(":app")
 
-fun Project.setupCompose() {
+/**
+ * Enables Compose without adding any Compose library, so a published module declares only what it uses.
+ */
+fun Project.setupComposeCompiler() {
 
     pluginManager.apply(libs.plugins.kotlin.compose.get().pluginId)
     extensions.findByType(ApplicationExtension::class)?.apply {
@@ -29,6 +32,13 @@ fun Project.setupCompose() {
     }
     dependencies {
         "implementation"(platform(libs.androidx.compose.bom))
+    }
+}
+
+fun Project.setupCompose() {
+    setupComposeCompiler()
+
+    dependencies {
         "implementation"(libs.bundles.compose)
         "implementation"(libs.coil.compose)
         "implementation"(libs.coil.network)

@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
     @Composable
     private fun MainContent(navigator: Destinator) {
         MaterialTheme {
-            withCompositionLocal(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
+            withCompositionLocal(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                 DestinatorHost(
                     destinator = navigator,
                     registry = registry,
