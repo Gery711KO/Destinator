@@ -7,7 +7,7 @@ It provides a robust, extensible architecture for managing navigation state, dee
 
 ---
 
-## ✨ Key Features ✨
+## ✨ Key Features
 
 ### 1. Type-Safe Navigation (`NavKey`)
 - Define destinations safely using Kotlin serialization and serializable `NavKey` implementations.
