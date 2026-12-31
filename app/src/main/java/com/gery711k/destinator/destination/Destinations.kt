@@ -20,3 +20,16 @@ data object RandomDestination : NavKey
 
 @Serializable
 data object RandomDestination2 : NavKey
+
+@Serializable
+data class CalculationLoadingDestination(
+    val calculationName: String,
+    val inputNumber: Int
+) : NavKey
+
+@Serializable
+data class HeavyCalculationDestination(
+    val calculationName: String,
+    val inputNumber: Int,
+    val resultValue: String? = null
+) : NavKey

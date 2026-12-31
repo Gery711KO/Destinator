@@ -7,7 +7,7 @@ import com.gery711k.destinator.Destinator
 import com.gery711k.destinator.entry.NavEntryScope
 
 internal data class NavEntryScopeImpl(
-    override val navigator: Destinator,
+    override val destinator: Destinator,
 ) : NavEntryScope {
 
     override var isNavigationInterceptionInProgress by mutableStateOf(false)

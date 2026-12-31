@@ -31,13 +31,13 @@ interface NavEntryInstaller {
 /**
  * Scope that is available inside a [NavEntryInstaller]'s composable content block.
  *
- * @property navigator Navigator used for navigation between screens.
+ * @property destinator Navigator used for navigation between screens.
  * @property isNavigationInterceptionInProgress `true` when an asynchronous [NavigationInterceptor]
  * is actively running.
  */
 interface NavEntryScope {
 
-    val navigator: Destinator
+    val destinator: Destinator
 
     /**
      * Observable boolean state indicating whether an asynchronous navigation interceptor is
