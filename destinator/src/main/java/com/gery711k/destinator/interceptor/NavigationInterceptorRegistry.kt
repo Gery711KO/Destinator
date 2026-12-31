@@ -52,8 +52,6 @@ class NavigationInterceptorRegistry {
      * @return The [InterceptorResult] returned by the interceptor, or [InterceptorResult.Proceed] if none is registered.
      */
     suspend fun intercept(target: NavKey): InterceptorResult {
-        Timber.tag("Navigation").d("Intercepting: $target")
-
         isIntercepting = true
         return try {
             interceptors[target::class]?.intercept() ?: InterceptorResult.Proceed

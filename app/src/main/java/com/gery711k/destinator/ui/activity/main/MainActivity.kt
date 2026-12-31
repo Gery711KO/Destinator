@@ -9,6 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -57,15 +58,7 @@ class MainActivity : AppCompatActivity() {
             )
             deeplinkResolver.ResolvePendingDeeplink(navigator)
 
-            NonContentExtras(navigator)
             MainContent(navigator)
-        }
-    }
-
-    @Composable
-    private fun NonContentExtras(navigator: Destinator) {
-        LaunchedEffect(navigator.currentDestination) {
-            Timber.tag("Navigation").d("BackStack: ${navigator.backStack.toList()}")
         }
     }
 
@@ -76,9 +69,7 @@ class MainActivity : AppCompatActivity() {
         val lightColorScheme = lightColorScheme()
         val darkColorScheme = darkColorScheme()
 
-        MaterialTheme(
-            colorScheme = if (isDarkTheme) darkColorScheme else lightColorScheme
-        ) {
+        MaterialTheme(colorScheme = if (isDarkTheme) darkColorScheme else lightColorScheme) {
             withCompositionLocal(
                 LocalContentColor provides if (isSystemInDarkTheme()) Color.White else Color.Black
             ) {
@@ -102,7 +93,7 @@ class MainActivity : AppCompatActivity() {
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
-                                LazyRow {
+                                LazyRow(contentPadding = PaddingValues(horizontal = 6.dp)) {
                                     items(navigator.backStack) { key ->
                                         AssistChip(
                                             onClick = { },

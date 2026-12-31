@@ -9,6 +9,7 @@ import com.gery711k.destinator.deeplink.DeeplinkResolver
 import com.gery711k.destinator.entry.NavEntryInstaller
 import com.gery711k.destinator.interceptor.NavigationInterceptor
 import com.gery711k.destinator.interceptor.NavigationInterceptorRegistry
+import com.gery711k.destinator.observer.DestinatorObserver
 import com.gery711k.destinator.options.PopOptions
 
 /**
@@ -116,6 +117,17 @@ interface Destinator {
      */
     fun redirect(): Boolean
 
+
+    /**
+     * Executes a batch of direct backstack modifications within the provided [block].
+     *
+     * This allows adding, removing, or replacing screens in the backstack atomically
+     * using the [BackStackMutationScope] DSL.
+     *
+     * @param block The lambda block defining the backstack mutations using [BackStackMutationScope].
+     */
+    fun mutate(block: BackStackMutationScope.() -> Unit)
+
     /**
      * Processes the [DeepLinkMatcher.MatchResult] from the [DeeplinkResolver].
      *
@@ -131,6 +143,48 @@ interface Destinator {
     fun isNavigationAllowed(): State<Boolean>
 
     /**
+     * A scope providing operations to mutate the navigation backstack directly.
+     *
+     * ## Warning!
+     *
+     * Mutations from here doesn't get intercepted, so any change on the backstack from here
+     * will bypass the interceptors.
+     *
+     * Used within [Destinator.mutate] to perform batch additions, removals, and replacements of screens.
+     */
+    interface BackStackMutationScope {
+
+
+        /**
+         * Adds one or more [NavKey] screens to the backstack.
+         *
+         * @param screen The [NavKey] screens to add.
+         */
+        fun add(vararg screen: NavKey)
+
+        /**
+         * Removes the specified [screen] from the backstack.
+         *
+         * If multiple instances of the screen exist in the backstack, the last occurrence is removed.
+         *
+         * @param screen The [NavKey] of the screen to remove.
+         * @return `true` if the screen was found and successfully removed, `false` otherwise.
+         */
+        fun remove(screen: NavKey): Boolean
+
+        /**
+         * Replaces an existing [screen] in the backstack with a new [with] screen.
+         *
+         * If multiple instances of [screen] exist in the backstack, the last occurrence is replaced.
+         *
+         * @param screen The [NavKey] of the screen to be replaced.
+         * @param with The [NavKey] of the new screen.
+         * @return `true` if the screen was found and successfully replaced, `false` otherwise.
+         */
+        fun replace(screen: NavKey, with: NavKey): Boolean
+    }
+
+    /**
      * A registry class that serves as a central collection point for all [NavEntryInstaller] instances,
      * deep link matchers, and navigation interceptors.
      *
@@ -142,7 +196,10 @@ interface Destinator {
      * @property deeplinkRegistry Central deep link matcher registry.
      * @property interceptorRegistry Central navigation interceptor registry.
      */
-    class Registry(val navEntryInstallers: List<NavEntryInstaller>) {
+    class Registry(
+        val navEntryInstallers: List<NavEntryInstaller>,
+        val observers: List<DestinatorObserver> = emptyList()
+    ) {
 
         val deeplinkRegistry: DeeplinkRegistry = DeeplinkRegistry()
         val interceptorRegistry: NavigationInterceptorRegistry = NavigationInterceptorRegistry()

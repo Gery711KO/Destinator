@@ -4,6 +4,7 @@ import androidx.core.net.toUri
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.gery711k.destinator.Destinator
+import com.gery711k.destinator.analytics.SampleAnalyticsObserver
 import com.gery711k.destinator.deeplink.DeeplinkResolver
 import com.gery711k.destinator.destination.CalculationLoadingDestination
 import com.gery711k.destinator.destination.FirstDestination
@@ -44,7 +45,11 @@ class NavigationModule {
     @Singleton
     fun provideNavigationRegistry(
         entries: List<NavEntryInstaller>,
-    ) = Destinator.Registry(navEntryInstallers = entries)
+        analyticsObserver: SampleAnalyticsObserver
+    ) = Destinator.Registry(
+        navEntryInstallers = entries,
+        observers = listOf(analyticsObserver)
+    )
 
     @Singleton
     fun provideDeeplinkResolver(registry: Destinator.Registry) =

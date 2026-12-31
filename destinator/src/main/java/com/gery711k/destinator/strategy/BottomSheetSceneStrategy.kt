@@ -51,7 +51,9 @@ class BottomSheetSceneStrategy(
             modalBottomSheetProperties = bottomSheetProperties,
             onBack = onBack,
             onRemoveSheet = {
-                navigator.removeEntry(it)
+                navigator.mutate {
+                    remove(it)
+                }
             }
         )
     }

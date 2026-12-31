@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.NavKey
 import com.gery711k.destinator.Destinator
 import com.gery711k.destinator.interceptor.InterceptorResult
 import com.gery711k.destinator.navEntryInstaller
+import com.gery711k.destinator.observer.DestinatorObserver
 import com.gery711k.destinator.options.PopOptions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -30,6 +31,9 @@ object TestProtectedDestination : NavKey
 
 @Serializable
 object TestLoginDestination : NavKey
+
+@Serializable
+object TestBottomSheetDestination : NavKey
 
 @Serializable
 sealed class TestOuter : NavKey {
@@ -853,6 +857,152 @@ class DefaultDestinatorTest {
             assertTrue(destinator.redirect())
             assertEquals(listOf(TestHomeDestination, TestProfileDestination), destinator.backStack)
         }
+    }
+
+    @Test
+    fun `mutate adds removes and replaces correctly`() = testScope.runTest {
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination, TestProfileDestination)
+        )
+        destinator.backstackEntry(TestProfileDestination)?.lifecycleState = Lifecycle.State.RESUMED
+
+        destinator.mutate {
+            add(TestLoginDestination, TestProtectedDestination)
+        }
+        destinator.backstackEntry(TestProtectedDestination)?.lifecycleState = Lifecycle.State.RESUMED
+        assertEquals(listOf(TestHomeDestination, TestProfileDestination, TestLoginDestination, TestProtectedDestination), destinator.backStack)
+
+        destinator.mutate {
+            replace(TestProfileDestination, TestLoginDestination)
+        }
+        assertEquals(listOf(TestHomeDestination, TestLoginDestination, TestLoginDestination, TestProtectedDestination), destinator.backStack)
+
+        destinator.mutate {
+            remove(TestLoginDestination)
+        }
+        assertEquals(listOf(TestHomeDestination, TestLoginDestination, TestProtectedDestination), destinator.backStack)
+    }
+
+    @Test
+    fun `pushing destination under bottom sheet pops the sheet and prevents duplicate`() = testScope.runTest {
+        val bottomSheetRegistry = Destinator.Registry(
+            listOf(
+                Destinator.navEntryInstaller<TestBottomSheetDestination>(
+                    metadata = { com.gery711k.destinator.strategy.BottomSheetSceneStrategy.bottomSheet() }
+                ) { }
+            )
+        )
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            coroutineScope = this,
+            registry = bottomSheetRegistry,
+            initialStack = listOf(TestHomeDestination, TestProtectedDestination, TestBottomSheetDestination)
+        )
+        destinator.backstackEntry(TestProtectedDestination)?.lifecycleState = Lifecycle.State.RESUMED
+        destinator.backstackEntry(TestBottomSheetDestination)?.lifecycleState = Lifecycle.State.RESUMED
+
+        assertTrue(destinator.push(TestProtectedDestination))
+        assertEquals(listOf(TestHomeDestination, TestProtectedDestination), destinator.backStack)
+    }
+
+    @Test
+    fun `pop with consecutive identical destinations pops top instance correctly`() = testScope.runTest {
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            coroutineScope = this,
+            initialStack = listOf(TestHomeDestination, TestProfileDestination, TestProfileDestination)
+        )
+        destinator.backstackEntry(TestProfileDestination)?.lifecycleState = Lifecycle.State.RESUMED
+
+        assertTrue(destinator.pop())
+        assertEquals(listOf(TestHomeDestination, TestProfileDestination), destinator.backStack)
+    }
+
+    @Test
+    fun `navigation observers receive callbacks for navigation lifecycle events`() = testScope.runTest {
+        val pushedList = mutableListOf<NavKey>()
+        val poppedList = mutableListOf<Pair<NavKey, NavKey>>()
+        val replacedList = mutableListOf<Pair<NavKey, NavKey>>()
+        val resetList = mutableListOf<List<NavKey>>()
+        val interceptedList = mutableListOf<Pair<NavKey, NavKey>>()
+        val stackChangesList = mutableListOf<List<NavKey>>()
+
+        val observer = object : DestinatorObserver {
+            override fun onBackStackChanged(backStack: List<NavKey>) {
+                stackChangesList.add(backStack)
+            }
+
+            override fun onPushed(destination: NavKey) {
+                pushedList.add(destination)
+            }
+
+            override fun onPopped(destination: NavKey, popped: NavKey) {
+                poppedList.add(destination to popped)
+            }
+
+            override fun onReplaced(oldDestination: NavKey, newDestination: NavKey) {
+                replacedList.add(oldDestination to newDestination)
+            }
+
+            override fun onReset(destinations: List<NavKey>) {
+                resetList.add(destinations)
+            }
+
+            override fun onIntercepted(target: NavKey, redirectedTo: NavKey) {
+                interceptedList.add(target to redirectedTo)
+            }
+        }
+
+        val registry = Destinator.Registry(
+            navEntryInstallers = listOf(
+                Destinator.navEntryInstaller<TestProfileDestination>(
+                    intercept = { InterceptorResult.Redirect(TestLoginDestination, removeFromBackstackAfterCompleted = false) }
+                ) { }
+            ),
+            observers = listOf(observer)
+        )
+
+        val destinator = DefaultDestinator(
+            startDestination = TestHomeDestination,
+            coroutineScope = this,
+            registry = registry
+        )
+
+        // Push
+        destinator.push(TestProtectedDestination)
+        destinator.backstackEntry(TestProtectedDestination)?.lifecycleState = Lifecycle.State.RESUMED
+        assertEquals(listOf(TestProtectedDestination), pushedList)
+
+        // Replace
+        destinator.replaceTop(TestLoginDestination)
+        destinator.backstackEntry(TestLoginDestination)?.lifecycleState = Lifecycle.State.RESUMED
+        assertEquals(listOf(TestProtectedDestination to TestLoginDestination), replacedList)
+
+        // Pop
+        destinator.pop()
+        assertEquals(listOf(TestHomeDestination to TestLoginDestination), poppedList)
+
+        // Reset
+        destinator.resetTo(TestHomeDestination, TestProtectedDestination)
+        destinator.backstackEntry(TestProtectedDestination)?.lifecycleState = Lifecycle.State.RESUMED
+        assertEquals(listOf(listOf(TestHomeDestination, TestProtectedDestination)), resetList)
+
+        // Intercepted
+        destinator.push(TestProfileDestination)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(TestProfileDestination to TestLoginDestination), interceptedList)
+
+        // Sequence processing (deeplink / redirect)
+        pushedList.clear()
+        destinator.processDeeplinkResult(
+            createTestBackStackMatchResult(listOf(TestProtectedDestination)),
+            clearStack = false
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(TestProtectedDestination), pushedList)
+        assertTrue(stackChangesList.isNotEmpty())
     }
 
     private fun slowInterceptorFor(destination: NavKey) = Destinator.Registry(

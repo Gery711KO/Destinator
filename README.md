@@ -38,6 +38,12 @@ It provides a robust, extensible architecture for managing navigation state, dee
 ### 6. Modular Entry Installation
 - Declarative entry installation via `NavEntryInstaller` and `NavEntryScope` to cleanly organize your navigation graph across feature modules using dependency injection (e.g., Koin).
 
+### 7. Direct Backstack Mutations (`mutate`)
+- Perform atomic batch additions, removals, and replacements directly on the backstack using the `BackStackMutationScope` DSL without triggering navigation interceptors.
+
+### 8. Navigation Observers (`DestinatorObserver`)
+- Centralized event callbacks registered on `Destinator.Registry` for screen view analytics, logging, and debugging (`onPushed`, `onPopped`, `onReplaced`, `onReset`, `onIntercepted`, `onBlocked`).
+
 ---
 
 ## 🚀 Installation ![Maven Central Version](https://img.shields.io/maven-central/v/io.github.gery711ko/destinator)
@@ -113,6 +119,7 @@ interface Destinator {
     fun replaceTop(with: NavKey): Boolean
     fun resetTo(vararg destination: NavKey)
     fun redirect(): Boolean
+    fun mutate(block: BackStackMutationScope.() -> Unit)
     fun processDeeplinkResult(matchResult: DeepLinkMatcher.MatchResult<NavKey>, clearStack: Boolean)
     fun isNavigationAllowed(): State<Boolean>
 }
@@ -140,6 +147,13 @@ navigator.replaceTop(with = DashboardDestination)
 
 // Reset the entire backstack
 navigator.resetTo(HomeDestination, ProfileDestination(userId = "123"))
+
+// Perform atomic batch modifications directly on the backstack
+destinator.mutate {
+    add(ProfileDestination(userId = "123"))
+    remove(OldDestination)
+    replace(ScreenA, ScreenB)
+}
 
 // Resolves a deeplink result, and clears the backstack before applying the result
 navigator.processDeeplinkResult(deeplinkResolver.resolve(intent), clearStack = true)
@@ -603,6 +617,50 @@ navigator.push(Checkout)
 ```
 
 When calling `navigator.replaceTop(AnyDestination)` it acts as it should, no different behavior is needed for bottomsheets.
+
+### 5. Direct Backstack Mutations (`mutate`)
+The `mutate` function provides an atomic DSL (`BackStackMutationScope`) for directly manipulating the navigation stack (`add`, `remove`, `replace`) without evaluating navigation interceptors:
+
+```kotlin
+// Perform batch mutations directly on the backstack
+destinator.mutate {
+    // Add screens to the backstack
+    add(ProfileDestination(userId = "123"))
+
+    // Remove a specific screen from the backstack
+    remove(LoginDestination)
+
+    // Replace a screen with another destination
+    replace(OldScreenDestination, NewScreenDestination)
+}
+```
+
+### 6. Navigation Observers (`DestinatorObserver`)
+Register navigation observers on `Destinator.Registry` to track screen view analytics, logging, and debugging events without cluttering your UI code:
+
+```kotlin
+import com.gery711k.destinator.observer.DestinatorObserver
+
+val analyticsObserver = object : DestinatorObserver {
+    override fun onPushed(destination: NavKey) {
+        println("Screen view: $destination")
+    }
+
+    override fun onPopped(destination: NavKey, popped: NavKey) {
+        println("Popped $popped, active screen: $destination")
+    }
+
+    override fun onIntercepted(target: NavKey, redirectedTo: NavKey) {
+        println("Intercepted $target -> Redirected to $redirectedTo")
+    }
+}
+
+// Attach observers to Destinator.Registry
+val registry = Destinator.Registry(
+    navEntryInstallers = listOf(firstDestinationInstaller, secondDestinationInstaller),
+    observers = listOf(analyticsObserver)
+)
+```
 
 ---
 
